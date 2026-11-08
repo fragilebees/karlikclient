@@ -1,0 +1,81 @@
+'use strict';
+// Tiny JSON-file store for the whole app state.
+
+const fs = require('fs');
+const path = require('path');
+
+const DEFAULT_STATE = {
+  servers: [],
+  subscriptions: [],
+  selected: null,
+  settings: {
+    language: 'auto', // 'auto' | 'ru' | 'en'
+    mode: 'proxy', // 'proxy' (system proxy) | 'tun' (all traffic)
+    mixedPort: 2080,
+    dnsServer: '1.1.1.1',
+    ipv6: false,
+    tunStack: 'mixed',
+    logLevel: 'warn',
+    autoConnect: false,
+    launchAtLogin: false,
+    closeToTray: true,
+    subUpdateHours: 12,
+  },
+  routing: {
+    preset: 'global', // 'global' (all via VPN) | 'direct' (only listed via VPN)
+    ruDirect: false, // in 'global': Russian sites bypass the VPN
+    blockAds: false,
+    directDomains: '',
+    proxyDomains: '',
+    blockDomains: '',
+    directProcesses: '',
+    proxyProcesses: '',
+  },
+  // Set while we own the Windows proxy setting, so a crash can be cleaned up.
+  proxyOwned: false,
+};
+
+class Store {
+  constructor(dir) {
+    this.file = path.join(dir, 'state.json');
+    this.state = structuredClone(DEFAULT_STATE);
+    try {
+      const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      this.state = {
+        ...this.state,
+        ...raw,
+        settings: { ...DEFAULT_STATE.settings, ...(raw.settings || {}) },
+        routing: { ...DEFAULT_STATE.routing, ...(raw.routing || {}) },
+      };
+      // v0.1 had a separate "ru-direct" preset; it is now a switch inside "global".
+      if (this.state.routing.preset === 'ru-direct') {
+        this.state.routing.preset = 'global';
+        this.state.routing.ruDirect = true;
+      }
+    } catch { /* first run or broken file */ }
+    this._timer = null;
+  }
+
+  get() { return this.state; }
+
+  update(fn) {
+    fn(this.state);
+    this.save();
+    return this.state;
+  }
+
+  save() {
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => this.flush(), 200);
+  }
+
+  flush() {
+    clearTimeout(this._timer);
+    const tmp = `${this.file}.tmp`;
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2));
+    fs.renameSync(tmp, this.file);
+  }
+}
+
+module.exports = { Store, DEFAULT_STATE };

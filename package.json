@@ -1,0 +1,50 @@
+{
+  "name": "vlessgui",
+  "productName": "Lumen VPN",
+  "version": "0.1.0",
+  "description": "Простой VLESS-клиент для Windows на ядре sing-box",
+  "main": "src/main/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/core.test.js",
+    "fetch-core": "node scripts/fetch-core.js",
+    "dist": "electron-builder --win portable nsis"
+  },
+  "build": {
+    "appId": "local.lumenvpn",
+    "productName": "Lumen VPN",
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "core",
+        "to": "core"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "directories": {
+      "output": "dist"
+    }
+  },
+  "dependencies": {
+    "jsqr": "^1.4.0"
+  },
+  "devDependencies": {
+    "electron": "^38.8.6",
+    "electron-builder": "^26.18.0"
+  }
+}

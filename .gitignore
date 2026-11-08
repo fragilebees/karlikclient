@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# sing-box binaries are large; get them with: npm run fetch-core
+core/
+# local editor / tool settings
+.vscode/
+.claude/

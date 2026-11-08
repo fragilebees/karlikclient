@@ -1,0 +1,251 @@
+'use strict';
+// Shared translations for the main process (require) and the renderer (<script>).
+(function (root) {
+  const ru = {
+    // navigation
+    'nav.home': 'Главная', 'nav.servers': 'Серверы', 'nav.routing': 'Маршруты', 'nav.settings': 'Настройки', 'nav.logs': 'Журнал',
+    'win.minimize': 'Свернуть', 'win.close': 'Закрыть',
+
+    // status
+    'status.on': 'Подключено', 'status.connecting': 'Подключение…', 'status.error': 'Ошибка подключения', 'status.off': 'Отключено',
+    'status.tapToConnect': 'Нажмите, чтобы подключиться',
+
+    // home
+    'home.addFirst': 'Сначала добавьте сервер', 'home.addServer': 'Добавить сервер',
+    'home.speed': 'Скорость', 'home.download': 'Загрузка', 'home.upload': 'Отдача',
+    'home.mode': 'Режим', 'mode.proxy': 'Системный прокси', 'mode.tun': 'Весь трафик',
+    'mode.proxyHint': 'Через VPN идут браузеры и программы, которые используют системный прокси.',
+    'mode.tunHint': 'Через VPN идёт трафик всех программ и игр.', 'mode.tunNeedsAdmin': 'Нужны права администратора.',
+    'home.routing': 'Маршрутизация',
+    'preset.global': 'Всё через VPN', 'preset.direct': 'Только список',
+    'preset.globalHint': 'Весь трафик идёт через сервер, кроме исключений.',
+    'preset.globalRuHint': 'Весь трафик через сервер, российские сайты — напрямую.',
+    'preset.directHint': 'Через VPN идут только сайты и программы из вашего списка, остальное — напрямую.',
+    'home.realDelay': 'Проверить реальную задержку', 'home.checking': 'Проверяю…',
+    'home.delayOk': 'Задержка через VPN: {ms} мс', 'home.delayFail': 'Сервер не отвечает',
+    'home.autoAll': 'Авто — все серверы', 'home.autoGroup': 'Авто — {name}', 'home.autoMeta': 'Самый быстрый из {n} серверов',
+
+    // servers
+    'servers.title': 'Серверы', 'servers.sub': 'Выберите сервер — подключение переключится на него сразу.',
+    'servers.emptySub': 'Здесь будут ваши VLESS-серверы и подписки.', 'servers.emptyTitle': 'Серверов пока нет',
+    'servers.emptyText': 'Скопируйте ссылку vless:// или ссылку на подписку и нажмите «Вставить из буфера».',
+    'servers.fromClipboardShort': 'Вставить из буфера', 'servers.enterLinkShort': 'Ввести ссылку', 'servers.qrShort': 'QR с экрана',
+    'servers.subShort': 'Подписка', 'servers.search': 'Поиск по названию или адресу', 'servers.pingAll': 'Пинг всех',
+    'servers.updateSubs': 'Обновить подписки', 'servers.add': 'Добавить', 'servers.ping': 'Пинг', 'servers.auto': 'Авто',
+    'servers.autoTitle': 'Автоматически выбирать самый быстрый сервер', 'servers.update': 'Обновить',
+    'servers.nothingFound': 'Ничего не найдено', 'servers.subEmpty': 'В подписке нет серверов',
+    'servers.manual': 'Мои серверы', 'servers.subscription': 'Подписка', 'servers.pingFail': 'нет', 'ms': 'мс',
+    'sub.never': 'ещё не обновлялась', 'sub.justNow': 'обновлена только что', 'sub.minAgo': 'обновлена {n} мин назад',
+    'sub.hAgo': 'обновлена {n} ч назад', 'sub.dAgo': 'обновлена {n} дн назад', 'sub.error': 'Ошибка: {e}',
+    'sub.until': 'до {date}', 'sub.used': 'Использовано {used} из {total}',
+    'unsupported.transport': 'Транспорт «{t}» не поддерживается ядром sing-box',
+    'unsupported.reality-nopbk': 'В ссылке Reality нет публичного ключа (pbk)',
+
+    // add menu
+    'add.clipboard': 'Вставить из буфера обмена', 'add.manual': 'Ввести ссылку вручную…', 'add.qrScreen': 'Сканировать QR-код на экране',
+    'add.qrFile': 'QR-код из файла…', 'add.sub': 'Добавить подписку…',
+    'add.title': 'Добавить сервер', 'add.text': 'Вставьте одну или несколько ссылок vless:// — каждую с новой строки.',
+    'add.added': 'Добавлено серверов: {n}', 'add.dupes': 'Эти серверы уже есть в списке', 'add.none': 'Не найдено ни одной vless:// ссылки',
+    'add.skipped': 'Пропущено ссылок с ошибками: {n}',
+    'subdlg.title': 'Новая подписка', 'subdlg.text': 'Ссылку на подписку выдаёт ваш VPN-провайдер. Серверы из неё будут обновляться автоматически.',
+    'subdlg.url': 'Ссылка', 'subdlg.name': 'Название (необязательно)', 'subdlg.namePh': 'Например, «Работа»',
+    'subdlg.loading': 'Загружаю подписку…', 'subdlg.added': 'Подписка добавлена: {n} серверов', 'subdlg.failed': 'Не удалось загрузить подписку',
+    'sub.updated': 'Подписка обновлена: {n} серверов', 'sub.allUpdated': 'Подписки обновлены', 'sub.someFailed': 'Не все подписки удалось обновить',
+
+    // menus
+    'menu.rename': 'Переименовать', 'menu.copyLink': 'Скопировать ссылку', 'menu.delete': 'Удалить',
+    'menu.editSub': 'Изменить подписку', 'menu.copySub': 'Скопировать ссылку подписки', 'menu.deleteSub': 'Удалить подписку',
+    'rename.title': 'Переименовать сервер', 'copied': 'Ссылка скопирована',
+    'subedit.title': 'Подписка', 'subedit.name': 'Название', 'subedit.url': 'Ссылка',
+    'subdel.title': 'Удалить подписку?', 'subdel.text': '«{name}» и все её серверы будут удалены.',
+
+    // dialogs
+    'dlg.ok': 'Готово', 'dlg.cancel': 'Отмена', 'dlg.add': 'Добавить', 'dlg.save': 'Сохранить', 'dlg.delete': 'Удалить',
+    'admin.title': 'Нужны права администратора',
+    'admin.text': 'Режим «Весь трафик» создаёт виртуальный сетевой адаптер. Для этого Windows требует права администратора. Перезапустить приложение с ними и сразу подключиться?',
+    'admin.restart': 'Перезапустить',
+
+    // routing
+    'routing.title': 'Маршруты', 'routing.sub': 'Решите, что идёт через VPN, а что — напрямую. Изменения применяются сразу.',
+    'routing.globalTitle': 'Всё через VPN', 'routing.globalText': 'Весь интернет-трафик идёт через сервер. Ниже можно указать исключения.',
+    'routing.directTitle': 'Только список через VPN', 'routing.directText': 'Через VPN идут только сайты и программы из списка. Всё остальное — напрямую.',
+    'routing.ruDirect': 'Российские сайты напрямую', 'routing.ruDirectHint': 'Зоны .ru/.рф, российские сервисы и IP-адреса — без VPN. Банки и Госуслуги работают как обычно.',
+    'routing.ads': 'Блокировать рекламу', 'routing.adsHint': 'Отсекает известные рекламные и трекинговые домены',
+    'routing.proxyList': 'Всегда через VPN', 'routing.vpnList': 'Сайты через VPN',
+    'routing.proxyListHint': 'Домены или IP, по одному на строке. Поддомены включаются автоматически.',
+    'routing.directList': 'Всегда напрямую', 'routing.directListHint': 'Сайты, которые должны открываться без VPN.',
+    'routing.directProc': 'Программы напрямую', 'routing.directProcHint': 'Имена .exe-файлов. Удобно для игр и торрентов.',
+    'routing.proxyProc': 'Программы через VPN', 'routing.proxyProcHint': 'Имена .exe-файлов. Работает в режиме «Весь трафик» и для программ, которые используют системный прокси.',
+    'routing.block': 'Заблокировать', 'routing.blockHint': 'Эти адреса не будут открываться вовсе.',
+    'routing.saved': 'Правила сохранены',
+
+    // settings
+    'settings.title': 'Настройки', 'settings.appVersion': 'Lumen VPN {v}', 'settings.core': 'sing-box {v}', 'settings.coreMissing': 'ядро не найдено',
+    'settings.admin': 'запущено с правами администратора',
+    'settings.general': 'Общие', 'settings.language': 'Язык', 'settings.languageHint': 'Язык интерфейса',
+    'lang.auto': 'Как в системе', 'lang.ru': 'Русский', 'lang.en': 'English',
+    'settings.autoConnect': 'Подключаться при запуске', 'settings.autoConnectHint': 'Сразу включать VPN, когда открывается приложение',
+    'settings.login': 'Запускать вместе с Windows', 'settings.loginHint': 'Приложение стартует свёрнутым в трей',
+    'settings.tray': 'Сворачивать в трей при закрытии', 'settings.trayHint': 'Крестик прячет окно, VPN продолжает работать',
+    'settings.subUpdate': 'Обновление подписок', 'settings.subUpdateHint': 'Как часто загружать свежий список серверов',
+    'subupd.0': 'Вручную', 'subupd.3': 'Каждые 3 часа', 'subupd.12': 'Каждые 12 часов', 'subupd.24': 'Раз в сутки',
+    'settings.connection': 'Соединение', 'settings.dns': 'DNS через VPN', 'settings.dnsHint': 'Защищённый DNS-over-HTTPS для заблокированных сайтов',
+    'settings.ipv6Hint': 'Включите, только если ваш сервер и провайдер поддерживают IPv6',
+    'settings.port': 'Порт локального прокси', 'settings.portHint': 'HTTP/SOCKS5 на 127.0.0.1 — можно указать в программах вручную',
+    'settings.portBad': 'Порт должен быть от 1024 до 65535',
+    'settings.stack': 'Сетевой стек TUN', 'settings.stackHint': 'Если в режиме «Весь трафик» что-то не работает, попробуйте другой',
+    'stack.mixed': 'Смешанный (рекомендуется)', 'stack.system': 'Системный', 'stack.gvisor': 'gVisor',
+    'settings.log': 'Подробность журнала', 'settings.logHint': 'Для поиска проблем',
+    'log.warn': 'Только важное', 'log.info': 'Обычная', 'log.debug': 'Подробная',
+    'settings.data': 'Папка с данными', 'settings.dataHint': 'Настройки, серверы и журнал ядра', 'settings.open': 'Открыть',
+
+    // logs
+    'logs.title': 'Журнал', 'logs.sub': 'Сообщения ядра sing-box. Подробность меняется в настройках.',
+    'logs.copy': 'Скопировать', 'logs.clear': 'Очистить', 'logs.empty': 'Журнал пуст. Подключитесь, чтобы увидеть сообщения.',
+    'logs.copied': 'Журнал скопирован',
+
+    // tray
+    'tray.on': 'Подключено: {name}', 'tray.off': 'Отключено', 'tray.connect': 'Подключить', 'tray.disconnect': 'Отключить',
+    'tray.open': 'Открыть окно', 'tray.quit': 'Выход',
+    'tray.tipOn': 'Lumen VPN — подключено', 'tray.tipOff': 'Lumen VPN — отключено',
+
+    // errors from the main process
+    'err.noServer': 'Не выбран рабочий сервер', 'err.badLink': 'Неверная vless:// ссылка', 'err.badPort': 'Неверный порт',
+    'err.noCore': 'Не найдено ядро: {path}', 'err.rulesets': 'Не удалось скачать списки правил ({names}). Маршрутизация по ним отключена.',
+    'err.config': 'Ошибка конфигурации: {e}', 'err.coreExit': 'Ядро завершилось при запуске', 'err.coreTimeout': 'Ядро не ответило за 15 секунд',
+    'err.coreCrash': 'Ядро остановилось: {e}', 'err.subHttp': 'Сервер подписки ответил {code}', 'err.subEmpty': 'В подписке нет VLESS-серверов',
+    'err.subNotFound': 'Подписка не найдена', 'err.timeout': 'Превышено время ожидания',
+    'err.subUrl': 'Ссылка подписки должна начинаться с http:// или https://', 'err.subDup': 'Такая подписка уже добавлена',
+    'err.qrScreen': 'QR-код на экране не найден. Откройте его крупнее и попробуйте ещё раз.', 'err.qrFile': 'На изображении не найден QR-код',
+    'err.connectFirst': 'Сначала подключитесь', 'err.adminCanceled': 'Запуск с правами администратора отменён',
+    'err.proxyOn': 'Не удалось включить системный прокси: {e}', 'err.proxyOff': 'Не удалось выключить системный прокси: {e}',
+    'qr.title': 'Изображение с QR-кодом', 'qr.images': 'Изображения',
+  };
+
+  const en = {
+    'nav.home': 'Home', 'nav.servers': 'Servers', 'nav.routing': 'Routing', 'nav.settings': 'Settings', 'nav.logs': 'Log',
+    'win.minimize': 'Minimize', 'win.close': 'Close',
+
+    'status.on': 'Connected', 'status.connecting': 'Connecting…', 'status.error': 'Connection failed', 'status.off': 'Disconnected',
+    'status.tapToConnect': 'Click to connect',
+
+    'home.addFirst': 'Add a server first', 'home.addServer': 'Add server',
+    'home.speed': 'Speed', 'home.download': 'Download', 'home.upload': 'Upload',
+    'home.mode': 'Mode', 'mode.proxy': 'System proxy', 'mode.tun': 'All traffic',
+    'mode.proxyHint': 'Browsers and apps that use the system proxy go through the VPN.',
+    'mode.tunHint': 'Traffic from every app and game goes through the VPN.', 'mode.tunNeedsAdmin': 'Requires administrator rights.',
+    'home.routing': 'Routing',
+    'preset.global': 'Everything via VPN', 'preset.direct': 'Only my list',
+    'preset.globalHint': 'All traffic goes through the server, except your exceptions.',
+    'preset.globalRuHint': 'All traffic via the server; Russian sites go direct.',
+    'preset.directHint': 'Only sites and apps from your list use the VPN; everything else goes direct.',
+    'home.realDelay': 'Test real latency', 'home.checking': 'Testing…',
+    'home.delayOk': 'Latency via VPN: {ms} ms', 'home.delayFail': 'Server is not responding',
+    'home.autoAll': 'Auto — all servers', 'home.autoGroup': 'Auto — {name}', 'home.autoMeta': 'Fastest of {n} servers',
+
+    'servers.title': 'Servers', 'servers.sub': 'Pick a server — the connection switches to it right away.',
+    'servers.emptySub': 'Your VLESS servers and subscriptions will appear here.', 'servers.emptyTitle': 'No servers yet',
+    'servers.emptyText': 'Copy a vless:// link or a subscription link and click “Paste from clipboard”.',
+    'servers.fromClipboardShort': 'Paste from clipboard', 'servers.enterLinkShort': 'Enter link', 'servers.qrShort': 'QR on screen',
+    'servers.subShort': 'Subscription', 'servers.search': 'Search by name or address', 'servers.pingAll': 'Ping all',
+    'servers.updateSubs': 'Update subscriptions', 'servers.add': 'Add', 'servers.ping': 'Ping', 'servers.auto': 'Auto',
+    'servers.autoTitle': 'Automatically use the fastest server', 'servers.update': 'Update',
+    'servers.nothingFound': 'Nothing found', 'servers.subEmpty': 'This subscription has no servers',
+    'servers.manual': 'My servers', 'servers.subscription': 'Subscription', 'servers.pingFail': 'down', 'ms': 'ms',
+    'sub.never': 'never updated', 'sub.justNow': 'updated just now', 'sub.minAgo': 'updated {n} min ago',
+    'sub.hAgo': 'updated {n} h ago', 'sub.dAgo': 'updated {n} d ago', 'sub.error': 'Error: {e}',
+    'sub.until': 'until {date}', 'sub.used': 'Used {used} of {total}',
+    'unsupported.transport': 'The “{t}” transport is not supported by sing-box',
+    'unsupported.reality-nopbk': 'The Reality link has no public key (pbk)',
+
+    'add.clipboard': 'Paste from clipboard', 'add.manual': 'Enter link manually…', 'add.qrScreen': 'Scan QR code on screen',
+    'add.qrFile': 'QR code from file…', 'add.sub': 'Add subscription…',
+    'add.title': 'Add server', 'add.text': 'Paste one or more vless:// links, one per line.',
+    'add.added': 'Servers added: {n}', 'add.dupes': 'These servers are already in the list', 'add.none': 'No vless:// links found',
+    'add.skipped': 'Links skipped due to errors: {n}',
+    'subdlg.title': 'New subscription', 'subdlg.text': 'Your VPN provider gives you the subscription link. Its servers will update automatically.',
+    'subdlg.url': 'Link', 'subdlg.name': 'Name (optional)', 'subdlg.namePh': 'For example, “Work”',
+    'subdlg.loading': 'Loading subscription…', 'subdlg.added': 'Subscription added: {n} servers', 'subdlg.failed': 'Could not load the subscription',
+    'sub.updated': 'Subscription updated: {n} servers', 'sub.allUpdated': 'Subscriptions updated', 'sub.someFailed': 'Some subscriptions failed to update',
+
+    'menu.rename': 'Rename', 'menu.copyLink': 'Copy link', 'menu.delete': 'Delete',
+    'menu.editSub': 'Edit subscription', 'menu.copySub': 'Copy subscription link', 'menu.deleteSub': 'Delete subscription',
+    'rename.title': 'Rename server', 'copied': 'Link copied',
+    'subedit.title': 'Subscription', 'subedit.name': 'Name', 'subedit.url': 'Link',
+    'subdel.title': 'Delete subscription?', 'subdel.text': '“{name}” and all its servers will be removed.',
+
+    'dlg.ok': 'Done', 'dlg.cancel': 'Cancel', 'dlg.add': 'Add', 'dlg.save': 'Save', 'dlg.delete': 'Delete',
+    'admin.title': 'Administrator rights required',
+    'admin.text': '“All traffic” mode creates a virtual network adapter, which Windows only allows with administrator rights. Restart the app with them and connect right away?',
+    'admin.restart': 'Restart',
+
+    'routing.title': 'Routing', 'routing.sub': 'Decide what goes through the VPN and what goes direct. Changes apply immediately.',
+    'routing.globalTitle': 'Everything via VPN', 'routing.globalText': 'All internet traffic goes through the server. Add exceptions below.',
+    'routing.directTitle': 'Only my list via VPN', 'routing.directText': 'Only the sites and apps in your list use the VPN. Everything else goes direct.',
+    'routing.ruDirect': 'Russian sites direct', 'routing.ruDirectHint': '.ru/.рф domains, Russian services and IP addresses bypass the VPN.',
+    'routing.ads': 'Block ads', 'routing.adsHint': 'Blocks known advertising and tracking domains',
+    'routing.proxyList': 'Always via VPN', 'routing.vpnList': 'Sites via VPN',
+    'routing.proxyListHint': 'Domains or IPs, one per line. Subdomains are included automatically.',
+    'routing.directList': 'Always direct', 'routing.directListHint': 'Sites that should open without the VPN.',
+    'routing.directProc': 'Apps direct', 'routing.directProcHint': '.exe file names. Handy for games and torrents.',
+    'routing.proxyProc': 'Apps via VPN', 'routing.proxyProcHint': '.exe file names. Works in “All traffic” mode and for apps that use the system proxy.',
+    'routing.block': 'Block', 'routing.blockHint': 'These addresses will not open at all.',
+    'routing.saved': 'Rules saved',
+
+    'settings.title': 'Settings', 'settings.appVersion': 'Lumen VPN {v}', 'settings.core': 'sing-box {v}', 'settings.coreMissing': 'core not found',
+    'settings.admin': 'running as administrator',
+    'settings.general': 'General', 'settings.language': 'Language', 'settings.languageHint': 'Interface language',
+    'lang.auto': 'System default', 'lang.ru': 'Русский', 'lang.en': 'English',
+    'settings.autoConnect': 'Connect on launch', 'settings.autoConnectHint': 'Turn the VPN on as soon as the app opens',
+    'settings.login': 'Start with Windows', 'settings.loginHint': 'The app starts minimized to the tray',
+    'settings.tray': 'Minimize to tray on close', 'settings.trayHint': 'The close button hides the window; the VPN keeps running',
+    'settings.subUpdate': 'Subscription updates', 'settings.subUpdateHint': 'How often to fetch a fresh server list',
+    'subupd.0': 'Manually', 'subupd.3': 'Every 3 hours', 'subupd.12': 'Every 12 hours', 'subupd.24': 'Once a day',
+    'settings.connection': 'Connection', 'settings.dns': 'DNS via VPN', 'settings.dnsHint': 'Encrypted DNS-over-HTTPS for blocked sites',
+    'settings.ipv6Hint': 'Enable only if your server and ISP support IPv6',
+    'settings.port': 'Local proxy port', 'settings.portHint': 'HTTP/SOCKS5 on 127.0.0.1 — you can set it in apps manually',
+    'settings.portBad': 'Port must be between 1024 and 65535',
+    'settings.stack': 'TUN network stack', 'settings.stackHint': 'If something does not work in “All traffic” mode, try another one',
+    'stack.mixed': 'Mixed (recommended)', 'stack.system': 'System', 'stack.gvisor': 'gVisor',
+    'settings.log': 'Log detail', 'settings.logHint': 'For troubleshooting',
+    'log.warn': 'Important only', 'log.info': 'Normal', 'log.debug': 'Verbose',
+    'settings.data': 'Data folder', 'settings.dataHint': 'Settings, servers and core log', 'settings.open': 'Open',
+
+    'logs.title': 'Log', 'logs.sub': 'Messages from the sing-box core. Change the detail level in Settings.',
+    'logs.copy': 'Copy', 'logs.clear': 'Clear', 'logs.empty': 'The log is empty. Connect to see messages.',
+    'logs.copied': 'Log copied',
+
+    'tray.on': 'Connected: {name}', 'tray.off': 'Disconnected', 'tray.connect': 'Connect', 'tray.disconnect': 'Disconnect',
+    'tray.open': 'Open window', 'tray.quit': 'Quit',
+    'tray.tipOn': 'Lumen VPN — connected', 'tray.tipOff': 'Lumen VPN — disconnected',
+
+    'err.noServer': 'No working server selected', 'err.badLink': 'Invalid vless:// link', 'err.badPort': 'Invalid port',
+    'err.noCore': 'Core not found: {path}', 'err.rulesets': 'Could not download rule lists ({names}). Routing by them is disabled.',
+    'err.config': 'Configuration error: {e}', 'err.coreExit': 'The core exited during startup', 'err.coreTimeout': 'The core did not respond within 15 seconds',
+    'err.coreCrash': 'The core stopped: {e}', 'err.subHttp': 'The subscription server returned {code}', 'err.subEmpty': 'The subscription has no VLESS servers',
+    'err.subNotFound': 'Subscription not found', 'err.timeout': 'Request timed out',
+    'err.subUrl': 'The subscription link must start with http:// or https://', 'err.subDup': 'This subscription is already added',
+    'err.qrScreen': 'No QR code found on screen. Make it larger and try again.', 'err.qrFile': 'No QR code found in the image',
+    'err.connectFirst': 'Connect first', 'err.adminCanceled': 'Restart as administrator was canceled',
+    'err.proxyOn': 'Could not enable the system proxy: {e}', 'err.proxyOff': 'Could not disable the system proxy: {e}',
+    'qr.title': 'Image with a QR code', 'qr.images': 'Images',
+  };
+
+  const dicts = { ru, en };
+
+  function resolveLang(setting, systemLocale) {
+    if (setting === 'ru' || setting === 'en') return setting;
+    return /^(ru|be|uk|kk)/i.test(systemLocale || '') ? 'ru' : 'en';
+  }
+
+  function translate(lang, key, params) {
+    const d = dicts[lang] || ru;
+    let s = d[key] ?? ru[key] ?? key;
+    if (params) s = s.replace(/\{(\w+)\}/g, (_, k) => (params[k] !== undefined ? params[k] : `{${k}}`));
+    return s;
+  }
+
+  const api = { dicts, resolveLang, translate };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.I18N = api;
+})(typeof window !== 'undefined' ? window : globalThis);

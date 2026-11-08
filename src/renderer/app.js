@@ -1,0 +1,643 @@
+'use strict';
+/* global vpn, I18N */
+
+// ------------------------------------------------------------ state
+let S = null;          // app state from main
+let ST = { phase: 'off' }; // connection status
+let TR = { up: 0, down: 0, totalUp: 0, totalDown: 0 };
+let LOGS = [];
+let page = 'home';
+let query = '';
+const pinging = new Set();
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lang = () => (S && S.lang) || 'ru';
+const t = (key, params) => I18N.translate(lang(), key, params);
+/** Translate a message from main: a key like 'err.badLink' or already-final text. */
+const tm = (msg) => (msg ? t(msg) : '');
+
+const ICON = {
+  power: '<svg viewBox="0 0 24 24"><path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  clip: '<svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/></svg>',
+  link: '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+  qr: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M17 21h4v-4M14 18v3"/></svg>',
+  image: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg>',
+  rss: '<svg viewBox="0 0 24 24"><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/><circle cx="6" cy="18" r="1.4"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.7-4.3L4 8M4 4v4h4M4 13a8 8 0 0 0 14.7 4.3L20 16M20 20v-4h-4"/></svg>',
+  dots: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
+  edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>',
+  copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  chev: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
+  alert: '<svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
+  servers: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>',
+};
+
+// ------------------------------------------------------------ formatting
+const UNITS = { ru: ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'], en: ['B', 'KB', 'MB', 'GB', 'TB'] };
+function fmtBytes(b) {
+  const u = UNITS[lang()] || UNITS.en;
+  if (!b) return `0 ${u[0]}`;
+  const i = Math.min(u.length - 1, Math.floor(Math.log(b) / Math.log(1024)));
+  return `${(b / 1024 ** i).toFixed(i ? 1 : 0)} ${u[i]}`;
+}
+function fmtSpeed(b) {
+  const u = UNITS[lang()] || UNITS.en;
+  const ps = lang() === 'ru' ? '/с' : '/s';
+  if (b < 1024) return `${b} ${u[0]}${ps}`;
+  if (b < 1048576) return `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} ${u[1]}${ps}`;
+  return `${(b / 1048576).toFixed(1)} ${u[2]}${ps}`;
+}
+function fmtDur(ms) {
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); const sec = s % 60;
+  const p = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${p(m)}:${p(sec)}` : `${p(m)}:${p(sec)}`;
+}
+function fmtAgo(ts) {
+  if (!ts) return t('sub.never');
+  const m = Math.round((Date.now() - ts) / 60000);
+  if (m < 1) return t('sub.justNow');
+  if (m < 60) return t('sub.minAgo', { n: m });
+  const h = Math.round(m / 60);
+  if (h < 48) return t('sub.hAgo', { n: h });
+  return t('sub.dAgo', { n: Math.round(h / 24) });
+}
+function pingClass(p) {
+  if (p === undefined || p === null) return '';
+  if (p < 0) return 'fail';
+  if (p < 150) return 'good';
+  if (p < 400) return 'mid';
+  return 'slow';
+}
+function pingText(srv) {
+  if (pinging.has(srv.id)) return '···';
+  if (srv.ping === undefined || srv.ping === null) return '';
+  return srv.ping < 0 ? t('servers.pingFail') : `${srv.ping} ${t('ms')}`;
+}
+function unsupportedText(u) {
+  if (!u) return '';
+  if (u.startsWith('transport:')) return t('unsupported.transport', { t: u.slice(10) });
+  if (u === 'reality-nopbk') return t('unsupported.reality-nopbk');
+  return u; // stored by an older version as plain text
+}
+function serverMeta(s) {
+  const parts = ['VLESS'];
+  if (s.security === 'reality') parts.push('Reality'); else if (s.security === 'tls') parts.push('TLS');
+  parts.push(s.type === 'tcp' ? 'TCP' : s.type.toUpperCase());
+  if (s.flow) parts.push('Vision');
+  return parts.join(' · ');
+}
+function groupName(id) {
+  if (id === 'manual') return t('servers.manual');
+  const sub = S.subscriptions.find((x) => x.id === id);
+  return sub ? sub.name : t('servers.subscription');
+}
+function selectedInfo() {
+  const sel = S.selected;
+  if (!sel) return null;
+  if (sel.kind === 'auto') {
+    const n = S.servers.filter((x) => !x.unsupported && (sel.group === 'all' || x.group === sel.group)).length;
+    return { name: sel.group === 'all' ? t('home.autoAll') : t('home.autoGroup', { name: groupName(sel.group) }), meta: t('home.autoMeta', { n }) };
+  }
+  const srv = S.servers.find((x) => x.id === sel.id);
+  return srv ? { name: srv.name, meta: `${serverMeta(srv)} · ${srv.host}` } : null;
+}
+
+// ------------------------------------------------------------ toast / modal / menu
+function toast(text, kind = '') {
+  if (!text) return;
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.textContent = text;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), kind === 'err' ? 6000 : 3200);
+}
+
+function modal({ title, text = '', fields = [], ok, cancel, danger = false }) {
+  ok = ok || t('dlg.ok');
+  cancel = cancel === undefined ? t('dlg.cancel') : cancel;
+  return new Promise((resolve) => {
+    const root = $('#modal');
+    root.innerHTML = `<div class="modal" role="dialog">
+      <h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}
+      ${fields.map((f, i) => `<div class="field">${f.label ? `<label>${esc(f.label)}</label>` : ''}
+        ${f.multiline
+          ? `<textarea class="input" data-i="${i}" rows="5" placeholder="${esc(f.placeholder || '')}">${esc(f.value || '')}</textarea>`
+          : `<input class="input" data-i="${i}" placeholder="${esc(f.placeholder || '')}" value="${esc(f.value || '')}">`}
+      </div>`).join('')}
+      <div class="buttons">${cancel ? `<button class="btn ghost" data-a="cancel">${esc(cancel)}</button>` : ''}
+        <button class="btn ${danger ? 'danger' : 'primary'}" data-a="ok">${esc(ok)}</button></div></div>`;
+    root.classList.remove('hidden');
+    const inputs = [...root.querySelectorAll('[data-i]')];
+    if (inputs[0]) setTimeout(() => { inputs[0].focus(); if (inputs[0].select) inputs[0].select(); }, 30);
+    const close = (val) => { root.classList.add('hidden'); root.innerHTML = ''; document.removeEventListener('keydown', onKey); resolve(val); };
+    const okVal = () => (fields.length ? inputs.map((x) => x.value) : true);
+    const onKey = (e) => {
+      if (e.key === 'Escape') close(null);
+      if (e.key === 'Enter' && (e.target.tagName !== 'TEXTAREA' || e.ctrlKey)) close(okVal());
+    };
+    document.addEventListener('keydown', onKey);
+    root.onclick = (e) => {
+      if (e.target === root) return close(null);
+      const a = e.target.closest('[data-a]');
+      if (a) close(a.dataset.a === 'ok' ? okVal() : null);
+    };
+  });
+}
+
+function menu(anchor, items) {
+  closeMenu();
+  const el = document.createElement('div');
+  el.className = 'menu';
+  el.id = 'menu';
+  el.innerHTML = items.map((it, i) => (it === '-' ? '<hr>'
+    : `<button data-i="${i}" class="${it.danger ? 'danger' : ''}">${it.icon || ''}<span>${esc(it.label)}</span></button>`)).join('');
+  document.body.appendChild(el);
+  const r = anchor.getBoundingClientRect();
+  const w = el.offsetWidth; const h = el.offsetHeight;
+  el.style.left = `${Math.min(window.innerWidth - w - 10, Math.max(10, r.right - w))}px`;
+  el.style.top = `${r.bottom + h + 6 > window.innerHeight ? r.top - h - 6 : r.bottom + 6}px`;
+  el.onclick = (e) => {
+    const b = e.target.closest('[data-i]');
+    if (!b) return;
+    closeMenu();
+    items[Number(b.dataset.i)].run();
+  };
+  setTimeout(() => document.addEventListener('mousedown', outside), 0);
+}
+function outside(e) { if (!e.target.closest('#menu')) closeMenu(); }
+function closeMenu() { const m = $('#menu'); if (m) m.remove(); document.removeEventListener('mousedown', outside); }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+
+// ------------------------------------------------------------ actions
+async function call(name, ...args) {
+  try { return await vpn[name](...args); } catch (e) { toast(e.message, 'err'); return { ok: false }; }
+}
+
+async function needAdminFlow() {
+  const yes = await modal({ title: t('admin.title'), text: t('admin.text'), ok: t('admin.restart') });
+  if (yes) {
+    const r = await call('restartAsAdmin');
+    if (!r.ok && r.error) toast(tm(r.error), 'err');
+  }
+}
+
+async function toggle() {
+  const r = await call('toggle');
+  if (r && r.needAdmin) needAdminFlow();
+}
+
+function reportImport(r) {
+  if (r.subscriptionUrl) { addSubscriptionDialog(r.subscriptionUrl); return; }
+  if (r.added) toast(t('add.added', { n: r.added }), 'ok');
+  else if (r.found) toast(t('add.dupes'));
+  else toast(t('add.none'), 'err');
+  if (r.errors && r.errors.length) toast(t('add.skipped', { n: r.errors.length }), 'err');
+}
+
+async function pasteLinkDialog() {
+  const v = await modal({ title: t('add.title'), text: t('add.text'), fields: [{ multiline: true, placeholder: 'vless://…' }], ok: t('dlg.add') });
+  if (v && v[0].trim()) reportImport(await call('importText', v[0]));
+}
+
+async function addSubscriptionDialog(url = '') {
+  const v = await modal({
+    title: t('subdlg.title'),
+    text: t('subdlg.text'),
+    fields: [{ label: t('subdlg.url'), placeholder: 'https://…', value: url }, { label: t('subdlg.name'), placeholder: t('subdlg.namePh') }],
+    ok: t('dlg.add'),
+  });
+  if (!v) return;
+  toast(t('subdlg.loading'));
+  const r = await call('addSubscription', v[0], v[1]);
+  if (r.ok) toast(t('subdlg.added', { n: r.count }), 'ok');
+  else toast(tm(r.error) || t('subdlg.failed'), 'err');
+}
+
+async function scanScreen() {
+  const r = await call('scanScreen');
+  if (r.ok) reportImport(r); else toast(tm(r.error), 'err');
+}
+
+function addMenu(anchor) {
+  menu(anchor, [
+    { icon: ICON.clip, label: t('add.clipboard'), run: async () => reportImport(await call('importClipboard')) },
+    { icon: ICON.link, label: t('add.manual'), run: pasteLinkDialog },
+    '-',
+    { icon: ICON.qr, label: t('add.qrScreen'), run: scanScreen },
+    { icon: ICON.image, label: t('add.qrFile'), run: async () => { const r = await call('scanFile'); if (r.ok) reportImport(r); else if (!r.canceled) toast(tm(r.error), 'err'); } },
+    '-',
+    { icon: ICON.rss, label: t('add.sub'), run: () => addSubscriptionDialog() },
+  ]);
+}
+
+async function pingGroup(group) {
+  S.servers.filter((x) => group === 'all' || x.group === group).forEach((x) => pinging.add(x.id));
+  render();
+  await call('ping', group);
+  pinging.clear();
+  render();
+}
+
+function serverMenu(anchor, srv) {
+  menu(anchor, [
+    { icon: ICON.edit, label: t('menu.rename'), run: async () => {
+      const v = await modal({ title: t('rename.title'), fields: [{ value: srv.name }], ok: t('dlg.save') });
+      if (v) call('renameServer', srv.id, v[0]);
+    } },
+    { icon: ICON.copy, label: t('menu.copyLink'), run: async () => { await call('copyLink', srv.id); toast(t('copied'), 'ok'); } },
+    '-',
+    { icon: ICON.trash, label: t('menu.delete'), danger: true, run: () => call('removeServer', srv.id) },
+  ]);
+}
+
+function groupMenu(anchor, id) {
+  const sub = S.subscriptions.find((x) => x.id === id);
+  menu(anchor, [
+    { icon: ICON.edit, label: t('menu.editSub'), run: async () => {
+      const v = await modal({ title: t('subedit.title'), fields: [{ label: t('subedit.name'), value: sub.name }, { label: t('subedit.url'), value: sub.url }], ok: t('dlg.save') });
+      if (v) { await call('editSubscription', id, { name: v[0], url: v[1] }); if (v[1].trim() !== sub.url) call('updateSubscription', id); }
+    } },
+    { icon: ICON.copy, label: t('menu.copySub'), run: () => { navigator.clipboard.writeText(sub.url); toast(t('copied'), 'ok'); } },
+    '-',
+    { icon: ICON.trash, label: t('menu.deleteSub'), danger: true, run: async () => {
+      const yes = await modal({ title: t('subdel.title'), text: t('subdel.text', { name: sub.name }), ok: t('dlg.delete'), danger: true });
+      if (yes) call('removeSubscription', id);
+    } },
+  ]);
+}
+
+// ------------------------------------------------------------ pages
+function statusTitle() {
+  return t({ on: 'status.on', connecting: 'status.connecting', error: 'status.error' }[ST.phase] || 'status.off');
+}
+
+function presetHint() {
+  const r = S.routing;
+  if (r.preset === 'direct') return t('preset.directHint');
+  return r.ruDirect ? t('preset.globalRuHint') : t('preset.globalHint');
+}
+
+function renderHome() {
+  const info = selectedInfo();
+  const banners = [];
+  if (ST.phase === 'error' && ST.error) banners.push(`<div class="banner err">${ICON.alert}<div class="grow">${esc(tm(ST.error))}</div></div>`);
+  for (const w of ST.warnings || []) banners.push(`<div class="banner warn">${ICON.alert}<div class="grow">${esc(tm(w))}</div></div>`);
+  const mode = S.settings.mode;
+  const preset = S.routing.preset;
+  let sub = '';
+  if (ST.phase === 'on') sub = fmtDur(Date.now() - ST.since);
+  else if (info && ST.phase === 'off') sub = t('status.tapToConnect');
+  return `
+  ${banners.join('')}
+  <div class="home">
+    <section class="card hero">
+      <button class="power ${ST.phase}" id="power" ${!info && ST.phase !== 'on' ? 'disabled' : ''}>${ICON.power}</button>
+      <div class="state-title">${statusTitle()}</div>
+      <div class="state-sub" id="state-sub">${esc(sub)}</div>
+      ${info
+    ? `<button class="server-pill" data-go="servers"><div style="min-width:0"><div class="name">${esc(info.name)}</div><div class="meta">${esc(info.meta)}</div></div><span class="chev">${ICON.chev}</span></button>`
+    : `<div class="hint" style="margin-top:22px">${t('home.addFirst')}</div>
+       <button class="btn primary" style="margin-top:12px" id="home-add">${ICON.plus}${t('home.addServer')}</button>`}
+    </section>
+    <aside>
+      <section class="card">
+        <div class="side-block">
+          <div class="lbl">${t('home.speed')}</div>
+          <div class="stats">
+            <div class="stat"><div class="k">${ICON.down}${t('home.download')}</div><div class="v" id="sp-down">${fmtSpeed(TR.down)}</div><div class="t" id="tt-down">${fmtBytes(TR.totalDown)}</div></div>
+            <div class="stat"><div class="k">${ICON.up}${t('home.upload')}</div><div class="v" id="sp-up">${fmtSpeed(TR.up)}</div><div class="t" id="tt-up">${fmtBytes(TR.totalUp)}</div></div>
+          </div>
+        </div>
+        <div class="side-block">
+          <div class="lbl">${t('home.mode')}</div>
+          <div class="seg"><button data-mode="proxy" class="${mode === 'proxy' ? 'on' : ''}">${t('mode.proxy')}</button><button data-mode="tun" class="${mode === 'tun' ? 'on' : ''}">${t('mode.tun')}</button></div>
+          <div class="hint">${mode === 'proxy' ? t('mode.proxyHint') : `${t('mode.tunHint')}${S.isAdmin ? '' : ` ${t('mode.tunNeedsAdmin')}`}`}</div>
+        </div>
+        <div class="side-block">
+          <div class="lbl">${t('home.routing')}</div>
+          <div class="seg"><button data-preset="global" class="${preset !== 'direct' ? 'on' : ''}">${t('preset.global')}</button><button data-preset="direct" class="${preset === 'direct' ? 'on' : ''}">${t('preset.direct')}</button></div>
+          <div class="hint">${presetHint()}</div>
+        </div>
+        ${ST.phase === 'on' ? `<div class="side-block"><button class="btn" id="delay" style="width:100%;justify-content:center">${ICON.bolt}${t('home.realDelay')}</button></div>` : ''}
+      </section>
+    </aside>
+  </div>`;
+}
+
+function renderServers() {
+  if (!S.servers.length && !S.subscriptions.length) {
+    return `<h1>${t('servers.title')}</h1><p class="sub">${t('servers.emptySub')}</p>
+    <div class="card empty">${ICON.servers}<h2>${t('servers.emptyTitle')}</h2>
+      <div>${t('servers.emptyText')}</div>
+      <div class="row">
+        <button class="btn primary" data-act="clipboard">${ICON.clip}${t('servers.fromClipboardShort')}</button>
+        <button class="btn" data-act="paste">${ICON.link}${t('servers.enterLinkShort')}</button>
+        <button class="btn" data-act="qr">${ICON.qr}${t('servers.qrShort')}</button>
+        <button class="btn" data-act="sub">${ICON.rss}${t('servers.subShort')}</button>
+      </div></div>`;
+  }
+  const q = query.trim().toLowerCase();
+  const groups = [{ id: 'manual' }, ...S.subscriptions.map((s) => ({ id: s.id, sub: s }))];
+  const sel = S.selected || {};
+  const locale = lang() === 'ru' ? 'ru-RU' : 'en-US';
+  const html = groups.map(({ id, sub }) => {
+    const list = S.servers.filter((x) => x.group === id && (!q || x.name.toLowerCase().includes(q) || x.host.toLowerCase().includes(q)));
+    if (!sub && !list.length) return '';
+    if (q && !list.length) return '';
+    const autoOn = sel.kind === 'auto' && sel.group === id;
+    let info = '';
+    if (sub) {
+      if (sub.error) info = `<span class="info err" title="${esc(sub.error)}">${esc(t('sub.error', { e: tm(sub.error).slice(0, 60) }))}</span>`;
+      else info = `<span class="info">${fmtAgo(sub.updatedAt)}</span>`;
+      if (sub.usage && sub.usage.total) {
+        const used = (sub.usage.upload || 0) + (sub.usage.download || 0);
+        const pct = Math.min(100, (used / sub.usage.total) * 100);
+        info += `<span class="info" title="${esc(t('sub.used', { used: fmtBytes(used), total: fmtBytes(sub.usage.total) }))}">· ${fmtBytes(used)} / ${fmtBytes(sub.usage.total)}</span><span class="usage"><i style="width:${pct}%"></i></span>`;
+      }
+      if (sub.usage && sub.usage.expire) info += `<span class="info">· ${t('sub.until', { date: new Date(sub.usage.expire * 1000).toLocaleDateString(locale) })}</span>`;
+    }
+    return `<section class="group">
+      <div class="group-head">
+        <h2>${esc(groupName(id))} <span class="count">${list.length}</span></h2>${info}
+        <div class="actions">
+          ${list.length > 1 ? `<button class="chip-btn ${autoOn ? 'on' : ''}" data-auto="${id}" title="${t('servers.autoTitle')}">${ICON.bolt}${t('servers.auto')}</button>` : ''}
+          <button class="chip-btn" data-ping="${id}">${t('servers.ping')}</button>
+          ${sub ? `<button class="icon-btn" data-subupd="${id}" title="${t('servers.update')}">${ICON.refresh}</button><button class="icon-btn" data-submenu="${id}">${ICON.dots}</button>` : ''}
+        </div>
+      </div>
+      ${list.length ? `<div class="server-grid">${list.map((s) => `
+        <div class="srv ${sel.kind === 'server' && sel.id === s.id ? 'sel' : ''} ${s.unsupported ? 'bad' : ''}" data-srv="${s.id}" title="${esc(unsupportedText(s.unsupported) || s.host)}">
+          <div class="main"><div class="name">${esc(s.name)}</div><div class="meta">${esc(s.unsupported ? unsupportedText(s.unsupported) : serverMeta(s))}</div></div>
+          <span class="ping ${pingClass(s.ping)}" data-pingval="${s.id}">${pingText(s)}</span>
+          <button class="icon-btn" data-srvmenu="${s.id}">${ICON.dots}</button>
+        </div>`).join('')}</div>` : `<div class="muted small" style="padding:4px 2px">${t('servers.subEmpty')}</div>`}
+    </section>`;
+  }).join('');
+
+  return `<div class="page-head"><div><h1>${t('servers.title')}</h1><p class="sub">${t('servers.sub')}</p></div></div>
+  <div class="toolbar">
+    <div class="search">${ICON.search}<input class="input" id="search" placeholder="${t('servers.search')}" value="${esc(query)}"></div>
+    <button class="btn" data-ping="all">${t('servers.pingAll')}</button>
+    ${S.subscriptions.length ? `<button class="btn" id="upd-all">${ICON.refresh}${t('servers.updateSubs')}</button>` : ''}
+    <button class="btn primary" id="add">${ICON.plus}${t('servers.add')}</button>
+  </div>
+  ${html || `<div class="muted">${t('servers.nothingFound')}</div>`}`;
+}
+
+function renderRouting() {
+  const r = S.routing;
+  const listOnly = r.preset === 'direct';
+  const list = (key, title, hint, ph) => `<label class="card"><b>${title}</b><small>${hint}</small>
+    <textarea data-route="${key}" rows="6" placeholder="${esc(ph)}" spellcheck="false">${esc(r[key])}</textarea></label>`;
+  const toggleRow = (key, title, hint) => `<div class="setting">
+    <div class="label"><b>${title}</b><small>${hint}</small></div>
+    <div class="ctrl"><label class="switch"><input type="checkbox" data-routebool="${key}" ${r[key] ? 'checked' : ''}><span></span></label></div>
+  </div>`;
+
+  const lists = listOnly
+    ? [
+      list('proxyDomains', t('routing.vpnList'), t('routing.proxyListHint'), 'youtube.com\ninstagram.com\nchatgpt.com'),
+      list('proxyProcesses', t('routing.proxyProc'), t('routing.proxyProcHint'), 'telegram.exe\ndiscord.exe'),
+      list('blockDomains', t('routing.block'), t('routing.blockHint'), 'example-tracker.com'),
+    ]
+    : [
+      list('proxyDomains', t('routing.proxyList'), t('routing.proxyListHint'), 'youtube.com\ninstagram.com'),
+      list('directDomains', t('routing.directList'), t('routing.directListHint'), 'mybank.com\n192.168.0.0/16'),
+      list('directProcesses', t('routing.directProc'), t('routing.directProcHint'), 'steam.exe\nqbittorrent.exe'),
+      list('blockDomains', t('routing.block'), t('routing.blockHint'), 'example-tracker.com'),
+    ];
+
+  return `<h1>${t('routing.title')}</h1><p class="sub">${t('routing.sub')}</p>
+  <div class="presets">
+    <button class="preset ${!listOnly ? 'on' : ''}" data-preset="global"><span class="dot"></span><span><b>${t('routing.globalTitle')}</b><small>${t('routing.globalText')}</small></span></button>
+    <button class="preset ${listOnly ? 'on' : ''}" data-preset="direct"><span class="dot"></span><span><b>${t('routing.directTitle')}</b><small>${t('routing.directText')}</small></span></button>
+  </div>
+  <div class="card" style="margin-bottom:14px">
+    ${listOnly ? '' : toggleRow('ruDirect', t('routing.ruDirect'), t('routing.ruDirectHint'))}
+    ${toggleRow('blockAds', t('routing.ads'), t('routing.adsHint'))}
+  </div>
+  <div class="lists">${lists.join('')}</div>`;
+}
+
+function renderSettings() {
+  const s = S.settings;
+  const toggleRow = (key, title, hint) => `<div class="setting"><div class="label"><b>${title}</b><small>${hint}</small></div>
+    <div class="ctrl"><label class="switch"><input type="checkbox" data-set="${key}" ${s[key] ? 'checked' : ''}><span></span></label></div></div>`;
+  const select = (key, title, hint, opts) => `<div class="setting"><div class="label"><b>${title}</b><small>${hint}</small></div>
+    <div class="ctrl"><select class="input" data-set="${key}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(s[key]) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div></div>`;
+  const versions = [
+    t('settings.appVersion', { v: S.version }),
+    S.coreVersion ? t('settings.core', { v: S.coreVersion }) : t('settings.coreMissing'),
+  ];
+  if (S.isAdmin) versions.push(t('settings.admin'));
+  return `<h1>${t('settings.title')}</h1><p class="sub">${esc(versions.join(' · '))}</p>
+  <section class="card">
+    <h2 style="margin-bottom:8px">${t('settings.general')}</h2>
+    ${select('language', t('settings.language'), t('settings.languageHint'), [['auto', t('lang.auto')], ['ru', 'Русский'], ['en', 'English']])}
+    ${toggleRow('autoConnect', t('settings.autoConnect'), t('settings.autoConnectHint'))}
+    ${toggleRow('launchAtLogin', t('settings.login'), t('settings.loginHint'))}
+    ${toggleRow('closeToTray', t('settings.tray'), t('settings.trayHint'))}
+    ${select('subUpdateHours', t('settings.subUpdate'), t('settings.subUpdateHint'), [0, 3, 12, 24].map((h) => [h, t(`subupd.${h}`)]))}
+  </section>
+  <section class="card">
+    <h2 style="margin-bottom:8px">${t('settings.connection')}</h2>
+    ${select('dnsServer', t('settings.dns'), t('settings.dnsHint'), [['1.1.1.1', 'Cloudflare 1.1.1.1'], ['8.8.8.8', 'Google 8.8.8.8'], ['9.9.9.9', 'Quad9 9.9.9.9']])}
+    ${toggleRow('ipv6', 'IPv6', t('settings.ipv6Hint'))}
+    <div class="setting"><div class="label"><b>${t('settings.port')}</b><small>${t('settings.portHint')}</small></div>
+      <div class="ctrl"><input class="input" type="number" min="1024" max="65535" data-set="mixedPort" value="${esc(s.mixedPort)}" style="width:110px"></div></div>
+    ${select('tunStack', t('settings.stack'), t('settings.stackHint'), ['mixed', 'system', 'gvisor'].map((v) => [v, t(`stack.${v}`)]))}
+    ${select('logLevel', t('settings.log'), t('settings.logHint'), ['warn', 'info', 'debug'].map((v) => [v, t(`log.${v}`)]))}
+  </section>
+  <section class="card"><div class="row"><div class="grow"><b>${t('settings.data')}</b><div class="muted small">${t('settings.dataHint')}</div></div><button class="btn" id="open-data">${t('settings.open')}</button></div></section>`;
+}
+
+function renderLogs() {
+  return `<div class="page-head"><div><h1>${t('logs.title')}</h1><p class="sub">${t('logs.sub')}</p></div>
+    <div class="row"><button class="btn" id="copy-log">${ICON.copy}${t('logs.copy')}</button><button class="btn" id="clear-log">${ICON.trash}${t('logs.clear')}</button></div></div>
+  <div class="log" id="log">${LOGS.map(logLine).join('') || `<span class="t">${t('logs.empty')}</span>`}</div>`;
+}
+function logLine(e) {
+  const cls = /ERROR|FATAL/.test(e.line) ? 'e' : /WARN/.test(e.line) ? 'w' : '';
+  const line = e.line.replace(/^[+-]\d{4}\s+\d{4}-\d\d-\d\d\s+/, '');
+  return `<div class="${cls}">${esc(line)}</div>`;
+}
+
+// ------------------------------------------------------------ render & events
+function renderStatic() {
+  document.documentElement.lang = lang();
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+}
+
+function renderSidebar() {
+  const el = $('#sidebar-status');
+  el.innerHTML = `<div style="color:var(--text);font-weight:600">${statusTitle()}</div>${ST.phase === 'on'
+    ? `<div class="speed"><span>↓ ${fmtSpeed(TR.down)}</span><span>↑ ${fmtSpeed(TR.up)}</span></div>` : ''}`;
+  document.body.classList.toggle('is-on', ST.phase === 'on');
+}
+
+function render() {
+  if (!S) return;
+  const el = $('#page');
+  const scroll = el.scrollTop;
+  const focused = document.activeElement && document.activeElement.id;
+  const pages = { home: renderHome, servers: renderServers, routing: renderRouting, settings: renderSettings, logs: renderLogs };
+  renderStatic();
+  el.innerHTML = pages[page]();
+  el.scrollTop = scroll;
+  if (focused === 'search') { const s = $('#search'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
+  if (page === 'logs') { const l = $('#log'); l.scrollTop = l.scrollHeight; }
+  renderSidebar();
+  document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.page === page));
+}
+
+function go(p) { page = p; closeMenu(); $('#page').scrollTop = 0; render(); }
+
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('button, [data-srv]');
+  if (!el) return;
+  const d = el.dataset;
+
+  if (d.win) return call(d.win);
+  if (d.page) return go(d.page);
+  if (d.go) return go(d.go);
+  if (el.id === 'power') return toggle();
+  if (el.id === 'home-add' || el.id === 'add') return addMenu(el);
+  if (d.act === 'clipboard') return reportImport(await call('importClipboard'));
+  if (d.act === 'paste') return pasteLinkDialog();
+  if (d.act === 'qr') return scanScreen();
+  if (d.act === 'sub') return addSubscriptionDialog();
+  if (d.mode) {
+    const r = await call('setSettings', { mode: d.mode });
+    if (r && r.needAdmin) needAdminFlow();
+    return;
+  }
+  if (d.preset) return call('setRouting', { preset: d.preset });
+  if (el.id === 'delay') {
+    el.disabled = true; el.innerHTML = `${ICON.bolt}${t('home.checking')}`;
+    const r = await call('realDelay');
+    if (r.ok) toast(`${t('home.delayOk', { ms: r.delay })}${r.current ? ` (${r.current})` : ''}`, 'ok');
+    else toast(r.error ? tm(r.error) : t('home.delayFail'), 'err');
+    return render();
+  }
+  if (d.srvmenu) { e.stopPropagation(); return serverMenu(el, S.servers.find((x) => x.id === d.srvmenu)); }
+  if (d.srv) {
+    const srv = S.servers.find((x) => x.id === d.srv);
+    if (!srv || srv.unsupported) return;
+    return call('select', { kind: 'server', id: srv.id });
+  }
+  if (d.auto) return call('select', { kind: 'auto', group: d.auto });
+  if (d.ping) return pingGroup(d.ping);
+  if (d.subupd) {
+    el.disabled = true;
+    const r = await call('updateSubscription', d.subupd);
+    toast(r.ok ? t('sub.updated', { n: r.count }) : tm(r.error), r.ok ? 'ok' : 'err');
+    return;
+  }
+  if (d.submenu) return groupMenu(el, d.submenu);
+  if (el.id === 'upd-all') {
+    el.disabled = true;
+    const r = await call('updateAllSubscriptions');
+    toast(r.ok ? t('sub.allUpdated') : t('sub.someFailed'), r.ok ? 'ok' : 'err');
+    return;
+  }
+  if (el.id === 'open-data') return call('openDataDir');
+  if (el.id === 'clear-log') { await call('clearLogs'); LOGS = []; return render(); }
+  if (el.id === 'copy-log') { navigator.clipboard.writeText(LOGS.map((x) => x.line).join('\n')); toast(t('logs.copied'), 'ok'); }
+});
+
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'search') { query = e.target.value; render(); }
+});
+
+document.addEventListener('change', async (e) => {
+  const el = e.target;
+  if (el.dataset.set) {
+    const key = el.dataset.set;
+    let val = el.type === 'checkbox' ? el.checked : el.value;
+    if (key === 'subUpdateHours') val = Number(val);
+    if (key === 'mixedPort') {
+      val = Number(val);
+      if (!(val >= 1024 && val <= 65535)) { toast(t('settings.portBad'), 'err'); return render(); }
+    }
+    const r = await call('setSettings', { [key]: val });
+    if (r && r.needAdmin) needAdminFlow();
+    else if (r && r.error) toast(tm(r.error), 'err');
+  }
+  if (el.dataset.routebool) call('setRouting', { [el.dataset.routebool]: el.checked });
+  if (el.dataset.route) {
+    await call('setRouting', { [el.dataset.route]: el.value });
+    toast(t('routing.saved'), 'ok');
+  }
+});
+
+// Paste anywhere (outside inputs) imports links directly.
+document.addEventListener('paste', (e) => {
+  if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const text = e.clipboardData.getData('text');
+  if (text && (/vless:\/\//i.test(text) || /^https?:\/\/\S+$/i.test(text.trim()))) {
+    vpn.importText(text).then(reportImport);
+  }
+});
+
+// ------------------------------------------------------------ live updates
+vpn.on('state', (s) => {
+  S = s;
+  // Do not wipe text the user is typing on the routing page.
+  if (page === 'routing' && document.activeElement && document.activeElement.dataset.route !== undefined) return;
+  render();
+});
+vpn.on('status', (st) => {
+  const prev = ST.phase;
+  ST = st;
+  if (st.phase === 'error' && prev !== 'error' && page !== 'home') toast(tm(st.error), 'err');
+  if (page === 'home') render(); else renderSidebar();
+});
+vpn.on('traffic', (tr) => {
+  TR = tr;
+  if (page === 'home') {
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set('sp-down', fmtSpeed(tr.down)); set('sp-up', fmtSpeed(tr.up));
+    set('tt-down', fmtBytes(tr.totalDown)); set('tt-up', fmtBytes(tr.totalUp));
+  }
+  renderSidebar();
+});
+vpn.on('log', (entry) => {
+  LOGS.push(entry);
+  if (LOGS.length > 1000) LOGS.splice(0, LOGS.length - 1000);
+  if (page === 'logs') {
+    const l = $('#log');
+    if (!l) return;
+    const atBottom = l.scrollHeight - l.scrollTop - l.clientHeight < 40;
+    if (LOGS.length === 1) l.innerHTML = '';
+    l.insertAdjacentHTML('beforeend', logLine(entry));
+    if (atBottom) l.scrollTop = l.scrollHeight;
+  }
+});
+vpn.on('ping', ({ id, ping }) => {
+  pinging.delete(id);
+  const srv = S && S.servers.find((x) => x.id === id);
+  if (srv) srv.ping = ping;
+  const el = document.querySelector(`[data-pingval="${id}"]`);
+  if (el && srv) { el.textContent = pingText(srv); el.className = `ping ${pingClass(ping)}`; }
+});
+
+setInterval(() => {
+  if (ST.phase === 'on' && page === 'home') {
+    const el = $('#state-sub');
+    if (el) el.textContent = fmtDur(Date.now() - ST.since);
+  }
+}, 1000);
+
+vpn.getState().then((r) => {
+  S = r.state; ST = r.status; TR = r.traffic; LOGS = r.logs;
+  render();
+});
