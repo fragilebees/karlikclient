@@ -1,0 +1,45 @@
+# Lumen VPN — notes for Claude
+
+VLESS client for Windows: Electron UI (plain HTML/CSS/JS, no bundler) over the sing-box core run as a child process.
+The user writes in Russian; answer in Russian. UI strings exist in both `ru` and `en`.
+
+## Layout
+- `src/main/main.js` — app entry: window (frameless), tray, single-instance lock, IPC handlers, connect/disconnect flow, subscriptions.
+- `src/main/config.js` — builds the sing-box JSON config from app state. **Format is sing-box 1.12+** (new DNS server objects, route `action`s, `default_domain_resolver`, tun `address`).
+- `src/main/vless.js` — `vless://` parser and `toOutbound()`. Unsupported servers get `unsupported` = code (`transport:<t>`, `reality-nopbk`), translated in the renderer.
+- `src/main/core.js` — spawns `sing-box check` then `run`, waits for Clash API, streams `/traffic`, `delay()` via API.
+- `src/main/system.js` — Windows system proxy via PowerShell + WinINet refresh, `net session` admin check, elevated relaunch.
+- `src/main/net-utils.js` — rule-set download/cache (`%APPDATA%/vlessgui/rulesets`), subscription fetch, TCP ping. Uses Electron `net.fetch` in the app (follows system proxy).
+- `src/main/store.js` — JSON state in `%APPDATA%/vlessgui/state.json`, defaults + migrations (old `preset: 'ru-direct'` → `global` + `ruDirect`).
+- `src/i18n.js` — shared ru/en dictionaries (UMD: `require` in main, `<script>` in renderer). Main uses `src/main/lang.js` `t()`. Main may return message keys (e.g. `err.noServer`); renderer translates via `tm()`.
+- `src/renderer/app.js` — whole UI, re-renders a page from state; pages: home, servers, routing, settings, logs.
+- `scripts/preview/` — `index.html` + `mock.js` (fake `window.vpn`) to view the UI in a browser. Regenerate `index.html` from `src/renderer/index.html` if that changes (adjust paths, drop CSP).
+- `scripts/fetch-core.js` — downloads sing-box into `core/` (gitignored). `scripts/make-icons.js` — generates PNG icons.
+
+## Routing model (`state.routing`)
+- `preset: 'global'` — final `proxy`; exceptions: `directDomains`, `directProcesses`, `ruDirect` (geoip-ru + geosite-category-ru + .ru/.su/.рф).
+- `preset: 'direct'` ("only list via VPN") — final `direct`; `proxyDomains` and `proxyProcesses` go via VPN; DNS final is local, listed domains resolve via remote DoH.
+- Both: `blockDomains`, `blockAds`, private IPs direct, `sing-box.exe` direct in TUN.
+- `sets: { proxy, direct, block }` — picked rule sets (`geosite-<service>`, `geoip-<country>`) from the SagerNet databases; `direct` is ignored in the `direct` preset. Rule order: block → proxy → direct. Picked geosite sets also get DNS rules (proxy → remote DoH, direct → local). Names are validated by `isRuleSetName` (they become file paths); URLs from `ruleSetUrl`.
+- Catalog of all set names: `net-utils.fetchRuleCatalog` (GitHub API `git/trees/rule-set`, ~2200 names, cached 24 h in `rulesets/catalog.json`). UI: "+ Сервис" button on list cards opens `openPicker()` in `app.js`; `POPULAR` there is the list shown before typing.
+
+## Commands
+- Run: `start.bat` (double-click) or `npm.cmd start`. **PowerShell script execution is disabled on this machine** → `npm` fails in PowerShell; use `npm.cmd`.
+- Tests: `npm.cmd test` (node:test, `test/core.test.js`; includes a ru/en key-parity test).
+- Core: `npm.cmd run fetch-core`. Installer: `npm.cmd run dist` (electron-builder; not yet built successfully here).
+
+## Verifying changes
+- Validate generated configs with `core/sing-box.exe check -c <file>`.
+- End-to-end without a real server: run a local sing-box VLESS server (Reality via `sing-box generate reality-keypair`, WS with `max_early_data` 2048 + `Sec-WebSocket-Protocol`), generate a client config with `buildConfig`, run it on spare ports and `curl -x socks5h://127.0.0.1:<port>`. Use `log.level: info` to see which outbound each host used.
+- Don't call `connect()` in the real app during tests — proxy mode changes the user's Windows proxy settings.
+
+## Gotchas
+- Only one app instance runs (single-instance lock). After code changes, quit the old one (tray → Выход) or new launches just focus the stale window.
+- In this environment, direct GitHub release downloads return 504. Use the API asset URL with `Accept: application/octet-stream` (see `fetch-core.js`). Electron was installed with `ELECTRON_SKIP_BINARY_DOWNLOAD=1`, then its zip was extracted into `node_modules/electron/dist` + `path.txt` written manually.
+- Git Bash's GNU `tar` can't extract zip with `C:` paths; use `%SystemRoot%\System32\tar.exe`.
+- Windows has no flag emoji, so flags in server names show as letters (NL, DE).
+- sing-box does not support the `xhttp` transport.
+
+## Open items
+- Installer build (`npm run dist`) not done; it was blocked in a previous session (it downloads NSIS/winCodeSign).
+- Not yet tested against the user's real server or in TUN mode with admin rights.

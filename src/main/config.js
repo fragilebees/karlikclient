@@ -4,18 +4,39 @@
 const net = require('net');
 const { toOutbound } = require('./vless');
 
-// Rule-set files the routing presets use. Downloaded by rulesets.js.
-const RULE_SETS = {
-  'geoip-ru': 'https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-ru.srs',
-  'geosite-category-ru': 'https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ru.srs',
-  'geosite-category-ads-all': 'https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs',
-};
+// Rule sets come from the SagerNet databases: geosite-<service> (domains) and
+// geoip-<country> (IP ranges). Files are downloaded by net-utils.ensureRuleSets.
+const RULE_SET_NAME = /^(geosite|geoip)-[a-z0-9@!._-]+$/i;
+const RULE_SET_REPOS = { geosite: 'SagerNet/sing-geosite', geoip: 'SagerNet/sing-geoip' };
+
+function isRuleSetName(name) {
+  return typeof name === 'string' && RULE_SET_NAME.test(name) && !name.includes('..');
+}
+
+function ruleSetUrl(name) {
+  if (!isRuleSetName(name)) throw new Error(`Bad rule-set name: ${name}`);
+  const repo = RULE_SET_REPOS[name.split('-')[0].toLowerCase()];
+  return `https://raw.githubusercontent.com/${repo}/rule-set/${encodeURIComponent(name)}.srs`;
+}
+
+/** The user's picked rule sets that apply in the current preset. */
+function activeSets(routing) {
+  const sets = routing.sets || {};
+  const pick = (k) => (Array.isArray(sets[k]) ? sets[k].filter(isRuleSetName) : []);
+  return {
+    proxy: pick('proxy'),
+    direct: routing.preset === 'direct' ? [] : pick('direct'),
+    block: pick('block'),
+  };
+}
 
 function neededRuleSets(routing) {
   const list = [];
   if (routing.preset !== 'direct' && routing.ruDirect) list.push('geoip-ru', 'geosite-category-ru');
   if (routing.blockAds) list.push('geosite-category-ads-all');
-  return list;
+  const a = activeSets(routing);
+  list.push(...a.proxy, ...a.direct, ...a.block);
+  return [...new Set(list)];
 }
 
 /** Split a user list (one per line / comma) into domain and IP/CIDR entries. */
@@ -102,11 +123,18 @@ function buildConfig(state, opts) {
   // Never loop the core's own traffic back into the tunnel.
   if (settings.mode === 'tun') rules.push({ process_name: ['sing-box.exe'], outbound: 'direct' });
 
+  const picked = activeSets(routing);
+  const pickedHave = (k) => picked[k].filter(have);
+  const sitesOnly = (list) => list.filter((n) => n.startsWith('geosite-'));
+
   rules.push(...listRule(routing.blockDomains, { action: 'reject' }));
-  if (routing.blockAds && have('geosite-category-ads-all')) {
-    rules.push({ rule_set: ['geosite-category-ads-all'], action: 'reject' });
-  }
+  const blockSets = pickedHave('block');
+  if (routing.blockAds && have('geosite-category-ads-all')) blockSets.push('geosite-category-ads-all');
+  if (blockSets.length) rules.push({ rule_set: [...new Set(blockSets)], action: 'reject' });
+
   rules.push(...listRule(routing.proxyDomains, { outbound: 'proxy' }));
+  const proxySets = pickedHave('proxy');
+  if (proxySets.length) rules.push({ rule_set: proxySets, outbound: 'proxy' });
 
   const listOnly = routing.preset === 'direct';
   const strategy = settings.ipv6 ? 'prefer_ipv4' : 'ipv4_only';
@@ -114,17 +142,24 @@ function buildConfig(state, opts) {
   let procs = [];
   let dnsFinal = 'dns-remote';
 
+  // Names of sites that go through the VPN are resolved by the remote DNS, so
+  // the ISP can neither see nor spoof them.
+  const proxyDomainList = parseList(routing.proxyDomains).domains;
+  if (proxyDomainList.length) dnsRules.push({ domain_suffix: proxyDomainList, server: 'dns-remote' });
+  if (sitesOnly(proxySets).length) dnsRules.push({ rule_set: sitesOnly(proxySets), server: 'dns-remote' });
+
   if (listOnly) {
     // Only the listed sites and programs use the VPN; everything else is direct.
     procs = parseProcesses(routing.proxyProcesses);
     if (procs.length) rules.push({ process_name: procs, outbound: 'proxy' });
-    const proxyDomainList = parseList(routing.proxyDomains).domains;
-    if (proxyDomainList.length) dnsRules.push({ domain_suffix: proxyDomainList, server: 'dns-remote' });
     dnsFinal = 'dns-local';
   } else {
     procs = parseProcesses(routing.directProcesses);
     if (procs.length) rules.push({ process_name: procs, outbound: 'direct' });
     rules.push(...listRule(routing.directDomains, { outbound: 'direct' }));
+    const directPicked = pickedHave('direct');
+    if (directPicked.length) rules.push({ rule_set: directPicked, outbound: 'direct' });
+    if (sitesOnly(directPicked).length) dnsRules.push({ rule_set: sitesOnly(directPicked), server: 'dns-local' });
 
     const directSets = [];
     if (routing.ruDirect) {
@@ -189,4 +224,4 @@ function buildConfig(state, opts) {
   return config;
 }
 
-module.exports = { buildConfig, neededRuleSets, RULE_SETS, parseList };
+module.exports = { buildConfig, neededRuleSets, ruleSetUrl, isRuleSetName, activeSets, parseList };

@@ -104,6 +104,16 @@
     'logs.copy': 'Скопировать', 'logs.clear': 'Очистить', 'logs.empty': 'Журнал пуст. Подключитесь, чтобы увидеть сообщения.',
     'logs.copied': 'Журнал скопирован',
 
+    // service picker
+    'picker.btn': 'Сервис', 'picker.btnTitle': 'Добавить сервис из базы (YouTube, Telegram…)',
+    'picker.title': 'Сервисы: {list}', 'picker.remove': 'Убрать',
+    'picker.text': 'Готовые списки адресов: geosite — домены сервиса, geoip — IP-адреса страны. Списки обновляются автоматически.',
+    'picker.search': 'Поиск: youtube, telegram, openai…', 'picker.loading': 'Загружаю список сервисов…',
+    'picker.popular': 'Популярные — или начните вводить название', 'picker.found': 'Найдено: {n}',
+    'picker.none': 'Ничего не найдено', 'picker.count': 'Выбрано: {n}',
+    'picker.stale': 'Не удалось обновить список сервисов, показан сохранённый',
+    'err.catalog': 'Не удалось загрузить список сервисов: {e}',
+
     // tray
     'tray.on': 'Подключено: {name}', 'tray.off': 'Отключено', 'tray.connect': 'Подключить', 'tray.disconnect': 'Отключить',
     'tray.open': 'Открыть окно', 'tray.quit': 'Выход',
@@ -214,6 +224,15 @@
     'logs.title': 'Log', 'logs.sub': 'Messages from the sing-box core. Change the detail level in Settings.',
     'logs.copy': 'Copy', 'logs.clear': 'Clear', 'logs.empty': 'The log is empty. Connect to see messages.',
     'logs.copied': 'Log copied',
+
+    'picker.btn': 'Service', 'picker.btnTitle': 'Add a service from the database (YouTube, Telegram…)',
+    'picker.title': 'Services: {list}', 'picker.remove': 'Remove',
+    'picker.text': 'Ready-made address lists: geosite — a service’s domains, geoip — a country’s IP ranges. Lists update automatically.',
+    'picker.search': 'Search: youtube, telegram, openai…', 'picker.loading': 'Loading the service list…',
+    'picker.popular': 'Popular — or start typing a name', 'picker.found': 'Found: {n}',
+    'picker.none': 'Nothing found', 'picker.count': 'Selected: {n}',
+    'picker.stale': 'Could not refresh the service list; showing the saved one',
+    'err.catalog': 'Could not load the service list: {e}',
 
     'tray.on': 'Connected: {name}', 'tray.off': 'Disconnected', 'tray.connect': 'Connect', 'tray.disconnect': 'Disconnect',
     'tray.open': 'Open window', 'tray.quit': 'Quit',

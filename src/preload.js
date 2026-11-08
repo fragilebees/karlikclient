@@ -5,7 +5,7 @@ const methods = [
   'getState', 'connect', 'disconnect', 'toggle', 'importText', 'importClipboard', 'scanScreen', 'scanFile',
   'select', 'removeServer', 'renameServer', 'copyLink', 'addSubscription', 'updateSubscription',
   'updateAllSubscriptions', 'editSubscription', 'removeSubscription', 'ping', 'realDelay', 'setSettings',
-  'setRouting', 'restartAsAdmin', 'clearLogs', 'openDataDir', 'minimize', 'close',
+  'setRouting', 'ruleCatalog', 'restartAsAdmin', 'clearLogs', 'openDataDir', 'minimize', 'close',
 ];
 
 const api = {};

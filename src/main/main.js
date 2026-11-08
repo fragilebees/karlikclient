@@ -444,6 +444,15 @@ const handlers = {
     return { ok: true };
   },
 
+  async ruleCatalog() {
+    try {
+      const r = await netUtils.fetchRuleCatalog(path.join(DATA, 'rulesets'));
+      return { ok: true, names: r.names, stale: r.stale };
+    } catch (e) {
+      return { ok: false, error: t('err.catalog', { e: e.name === 'AbortError' ? t('err.timeout') : e.message }) };
+    }
+  },
+
   clearLogs() { core.logs.length = 0; return { ok: true }; },
   openDataDir() { shell.openPath(DATA); return { ok: true }; },
   minimize() { win && win.minimize(); },

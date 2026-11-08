@@ -91,3 +91,36 @@ test('translations cover the same keys in both languages', () => {
   assert.deepStrictEqual(ru.filter((k) => !en.includes(k)), []);
   assert.deepStrictEqual(en.filter((k) => !ru.includes(k)), []);
 });
+
+test('picked rule sets become rules; bad names are ignored', () => {
+  const { neededRuleSets, ruleSetUrl } = require('../src/main/config');
+  const servers = [{ ...parseVless(REALITY).server, group: 'g' }];
+  const routing = {
+    preset: 'global', proxyDomains: '', directDomains: '',
+    sets: { proxy: ['geosite-youtube', '../evil', 'geoip-us'], direct: ['geosite-yandex'], block: ['geosite-youtube@ads'] },
+  };
+  assert.deepStrictEqual(neededRuleSets(routing), ['geosite-youtube', 'geoip-us', 'geosite-yandex', 'geosite-youtube@ads']);
+  const paths = Object.fromEntries(neededRuleSets(routing).map((n) => [n, `C:/x/${n}.srs`]));
+  const cfg = buildConfig({ servers, selected: { kind: 'server', id: servers[0].id }, settings: { mode: 'proxy' }, routing },
+    { apiPort: 1, apiSecret: 's', ruleSetPaths: paths });
+  const find = (pred) => cfg.route.rules.findIndex(pred);
+  const block = find((r) => r.action === 'reject' && r.rule_set && r.rule_set.includes('geosite-youtube@ads'));
+  const proxy = find((r) => r.outbound === 'proxy' && r.rule_set && r.rule_set.includes('geosite-youtube'));
+  const direct = find((r) => r.outbound === 'direct' && r.rule_set && r.rule_set.includes('geosite-yandex'));
+  assert.ok(block >= 0 && proxy > block && direct > proxy, 'block, then proxy, then direct');
+  // geoip sets are not used for DNS rules
+  assert.ok(cfg.dns.rules.some((r) => r.server === 'dns-remote' && r.rule_set.join() === 'geosite-youtube'));
+  assert.strictEqual(cfg.route.rule_set.length, 4);
+  assert.match(ruleSetUrl('geoip-us'), /sing-geoip\/rule-set\/geoip-us\.srs$/);
+  assert.match(ruleSetUrl('geosite-youtube@ads'), /sing-geosite\/rule-set\/geosite-youtube%40ads\.srs$/);
+  assert.throws(() => ruleSetUrl('geosite-../x'));
+});
+
+test('"only list" mode ignores the direct list sets', () => {
+  const servers = [{ ...parseVless(REALITY).server, group: 'g' }];
+  const routing = { preset: 'direct', sets: { proxy: ['geosite-telegram'], direct: ['geosite-yandex'], block: [] } };
+  const cfg = buildConfig({ servers, selected: { kind: 'server', id: servers[0].id }, settings: { mode: 'proxy' }, routing },
+    { apiPort: 1, apiSecret: 's', ruleSetPaths: { 'geosite-telegram': 'a', 'geosite-yandex': 'b' } });
+  assert.ok(!JSON.stringify(cfg).includes('geosite-yandex'));
+  assert.ok(cfg.route.rules.some((r) => r.outbound === 'proxy' && r.rule_set && r.rule_set.includes('geosite-telegram')));
+});

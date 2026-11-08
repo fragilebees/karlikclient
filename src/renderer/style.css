@@ -253,8 +253,32 @@ textarea { resize: vertical; min-height: 92px; font-family: "Cascadia Mono", Con
 .preset small { color: var(--muted); }
 .lists { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .lists .card + .card { margin-top: 0; }
-.lists label b { display: block; margin-bottom: 2px; }
-.lists label small { display: block; color: var(--muted); margin-bottom: 10px; }
+.list-card { display: flex; flex-direction: column; }
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
+.list-card > small { display: block; color: var(--muted); margin-bottom: 10px; }
+.set-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.set-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 20px; font-size: 12px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent); color: color-mix(in srgb, var(--accent) 70%, var(--text));
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.set-chip button { border: 0; background: transparent; color: inherit; cursor: pointer; width: 18px; height: 18px; border-radius: 50%; line-height: 1; font-size: 14px; padding: 0; }
+.set-chip button:hover { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+
+.modal.picker { width: min(560px, calc(100vw - 40px)); display: flex; flex-direction: column; max-height: calc(100vh - 100px); }
+.pick-info { margin: 10px 2px 6px; min-height: 16px; }
+.pick-list { overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; height: min(340px, calc(100vh - 360px)); min-height: 120px; }
+.pick-list::-webkit-scrollbar { width: 10px; }
+.pick-list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 10px; border: 3px solid var(--panel); }
+.pick-row {
+  display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 10px 14px; border: 0;
+  border-bottom: 1px solid var(--line); background: transparent; cursor: pointer; text-align: left; font-family: "Cascadia Mono", Consolas, monospace; font-size: 12.5px;
+}
+.pick-row:last-child { border-bottom: 0; }
+.pick-row:hover { background: var(--panel-2); }
+.pick-row.on { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.pick-row .check { color: var(--ok); font-weight: 700; font-family: inherit; }
+.modal.picker .buttons { align-items: center; }
 
 /* ---------- logs ---------- */
 .log {

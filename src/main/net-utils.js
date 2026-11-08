@@ -5,7 +5,7 @@ const { t } = require('./lang');
 const fs = require('fs');
 const path = require('path');
 const net = require('net');
-const { RULE_SETS } = require('./config');
+const { ruleSetUrl, isRuleSetName } = require('./config');
 const { extractLinks, decodeSubscription, parseVless } = require('./vless');
 
 const RULESET_MAX_AGE = 7 * 24 * 3600 * 1000;
@@ -33,13 +33,14 @@ async function ensureRuleSets(names, dir) {
   fs.mkdirSync(dir, { recursive: true });
   const paths = {};
   const missing = [];
+  names = names.filter(isRuleSetName);
   await Promise.all(names.map(async (name) => {
     const file = path.join(dir, `${name}.srs`);
     let fresh = false;
     try { fresh = Date.now() - fs.statSync(file).mtimeMs < RULESET_MAX_AGE; } catch { /* none */ }
     if (!fresh) {
       try {
-        const res = await fetchWithTimeout(RULE_SETS[name], {}, 30000);
+        const res = await fetchWithTimeout(ruleSetUrl(name), {}, 30000);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const buf = Buffer.from(await res.arrayBuffer());
         fs.writeFileSync(`${file}.tmp`, buf);
@@ -49,6 +50,40 @@ async function ensureRuleSets(names, dir) {
     if (fs.existsSync(file)) paths[name] = file; else missing.push(name);
   }));
   return { paths, missing };
+}
+
+const CATALOG_MAX_AGE = 24 * 3600 * 1000;
+
+/**
+ * List of every available rule set (geosite-* and geoip-*), cached for a day.
+ * Returns { names, updatedAt, stale } — stale when the refresh failed and the cache is used.
+ */
+async function fetchRuleCatalog(dir) {
+  const file = path.join(dir, 'catalog.json');
+  let cached = null;
+  try { cached = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none */ }
+  if (cached && Date.now() - cached.updatedAt < CATALOG_MAX_AGE) return { ...cached, stale: false };
+  try {
+    const names = [];
+    for (const repo of ['SagerNet/sing-geosite', 'SagerNet/sing-geoip']) {
+      const res = await fetchWithTimeout(`https://api.github.com/repos/${repo}/git/trees/rule-set`,
+        { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'LumenVPN' } }, 30000);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      for (const item of data.tree || []) {
+        const name = String(item.path || '').replace(/.srs$/, '');
+        if (item.path.endsWith('.srs') && isRuleSetName(name)) names.push(name);
+      }
+    }
+    if (!names.length) throw new Error('empty catalog');
+    const out = { names: names.sort(), updatedAt: Date.now() };
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(out));
+    return { ...out, stale: false };
+  } catch (e) {
+    if (cached) return { ...cached, stale: true };
+    throw e;
+  }
 }
 
 /** Download a subscription and return { servers, title }. */
@@ -103,4 +138,4 @@ async function pool(items, limit, fn) {
   await Promise.all(workers);
 }
 
-module.exports = { ensureRuleSets, fetchSubscription, tcpPing, pool, fetchWithTimeout, setFetch };
+module.exports = { fetchRuleCatalog, ensureRuleSets, fetchSubscription, tcpPing, pool, fetchWithTimeout, setFetch };

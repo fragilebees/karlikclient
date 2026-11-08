@@ -274,6 +274,97 @@ function groupMenu(anchor, id) {
   ]);
 }
 
+// ------------------------------------------------------------ rule-set picker
+let CATALOG = null; // ['geosite-youtube', 'geoip-ru', ...]
+const POPULAR = [
+  'geosite-youtube', 'geosite-telegram', 'geosite-instagram', 'geosite-facebook', 'geosite-twitter', 'geosite-discord',
+  'geosite-openai', 'geosite-anthropic', 'geosite-google', 'geosite-netflix', 'geosite-spotify', 'geosite-tiktok',
+  'geosite-linkedin', 'geosite-github', 'geosite-microsoft', 'geosite-apple', 'geosite-whatsapp', 'geosite-notion',
+  'geosite-category-ads-all', 'geosite-category-ru', 'geoip-ru', 'geoip-us', 'geoip-nl', 'geoip-de',
+];
+const setLabel = (n) => n.replace(/^geosite-/, 'geosite:').replace(/^geoip-/, 'geoip:');
+
+async function openPicker(setKey) {
+  const titles = { proxy: S.routing.preset === 'direct' ? t('routing.vpnList') : t('routing.proxyList'), direct: t('routing.directList'), block: t('routing.block') };
+  const selected = new Set(((S.routing.sets || {})[setKey]) || []);
+  const root = $('#modal');
+  root.innerHTML = `<div class="modal picker" role="dialog">
+    <h2>${esc(t('picker.title', { list: titles[setKey] }))}</h2>
+    <p>${esc(t('picker.text'))}</p>
+    <div class="search">${ICON.search}<input class="input" id="pick-q" placeholder="${esc(t('picker.search'))}" spellcheck="false"></div>
+    <div class="pick-info muted small" id="pick-info"></div>
+    <div class="pick-list" id="pick-list"><div class="muted small" style="padding:14px">${esc(t('picker.loading'))}</div></div>
+    <div class="buttons"><span class="muted small grow" id="pick-count"></span>
+      <button class="btn ghost" data-a="cancel">${esc(t('dlg.cancel'))}</button>
+      <button class="btn primary" data-a="ok">${esc(t('dlg.ok'))}</button></div></div>`;
+  root.classList.remove('hidden');
+  const q = $('#pick-q');
+  setTimeout(() => q.focus(), 30);
+
+  const draw = () => {
+    const list = $('#pick-list');
+    $('#pick-count').textContent = t('picker.count', { n: selected.size });
+    if (!CATALOG) return;
+    const query = q.value.trim().toLowerCase().replace(/^(geosite|geoip)[:-]/, '');
+    let names;
+    if (!query) {
+      const pop = POPULAR.filter((n) => CATALOG.includes(n));
+      names = [...selected, ...pop.filter((n) => !selected.has(n))];
+      $('#pick-info').textContent = t('picker.popular');
+    } else {
+      const bare = (n) => n.replace(/^(geosite|geoip)-/, '');
+      const hits = CATALOG.filter((n) => bare(n).includes(query));
+      hits.sort((a, b) => (bare(a).startsWith(query) ? 0 : 1) - (bare(b).startsWith(query) ? 0 : 1) || a.length - b.length || a.localeCompare(b));
+      names = hits.slice(0, 150);
+      $('#pick-info').textContent = hits.length ? t('picker.found', { n: hits.length }) : '';
+    }
+    list.innerHTML = names.length
+      ? names.map((n) => `<button class="pick-row ${selected.has(n) ? 'on' : ''}" data-n="${esc(n)}"><span>${esc(setLabel(n))}</span><span class="check">${selected.has(n) ? '✓' : ''}</span></button>`).join('')
+      : `<div class="muted small" style="padding:14px">${esc(t('picker.none'))}</div>`;
+  };
+
+  const close = async (save) => {
+    root.classList.add('hidden');
+    root.innerHTML = '';
+    document.removeEventListener('keydown', onKey);
+    if (save) {
+      const sets = { proxy: [], direct: [], block: [], ...(S.routing.sets || {}) };
+      sets[setKey] = [...selected];
+      await call('setRouting', { sets });
+    }
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(false); };
+  document.addEventListener('keydown', onKey);
+  q.addEventListener('input', draw);
+  root.onclick = (e) => {
+    if (e.target === root) return close(false);
+    const row = e.target.closest('[data-n]');
+    if (row) {
+      const n = row.dataset.n;
+      if (selected.has(n)) selected.delete(n); else selected.add(n);
+      row.classList.toggle('on', selected.has(n));
+      row.querySelector('.check').textContent = selected.has(n) ? '✓' : '';
+      $('#pick-count').textContent = t('picker.count', { n: selected.size });
+      return;
+    }
+    const a = e.target.closest('[data-a]');
+    if (a) close(a.dataset.a === 'ok');
+  };
+
+  draw();
+  if (!CATALOG) {
+    const r = await call('ruleCatalog');
+    if (!$('#pick-list')) return; // closed meanwhile
+    if (r.ok) {
+      CATALOG = r.names;
+      if (r.stale) toast(t('picker.stale'));
+      draw();
+    } else {
+      $('#pick-list').innerHTML = `<div class="banner err" style="margin:10px">${ICON.alert}<div class="grow">${esc(tm(r.error))}</div></div>`;
+    }
+  }
+}
+
 // ------------------------------------------------------------ pages
 function statusTitle() {
   return t({ on: 'status.on', connecting: 'status.connecting', error: 'status.error' }[ST.phase] || 'status.off');
@@ -395,8 +486,16 @@ function renderServers() {
 function renderRouting() {
   const r = S.routing;
   const listOnly = r.preset === 'direct';
-  const list = (key, title, hint, ph) => `<label class="card"><b>${title}</b><small>${hint}</small>
-    <textarea data-route="${key}" rows="6" placeholder="${esc(ph)}" spellcheck="false">${esc(r[key])}</textarea></label>`;
+  const setKeyOf = { proxyDomains: 'proxy', directDomains: 'direct', blockDomains: 'block' };
+  const list = (key, title, hint, ph) => {
+    const setKey = setKeyOf[key];
+    const picked = setKey ? ((r.sets || {})[setKey] || []) : [];
+    return `<div class="card list-card">
+      <div class="list-head"><b>${title}</b>${setKey ? `<button class="chip-btn" data-pick="${setKey}" title="${esc(t('picker.btnTitle'))}">${ICON.plus}${t('picker.btn')}</button>` : ''}</div>
+      <small>${hint}</small>
+      ${picked.length ? `<div class="set-chips">${picked.map((n) => `<span class="set-chip" title="${esc(n)}">${esc(setLabel(n))}<button data-unpick="${setKey}" data-name="${esc(n)}" title="${esc(t('picker.remove'))}">×</button></span>`).join('')}</div>` : ''}
+      <textarea data-route="${key}" rows="6" placeholder="${esc(ph)}" spellcheck="false">${esc(r[key])}</textarea></div>`;
+  };
   const toggleRow = (key, title, hint) => `<div class="setting">
     <div class="label"><b>${title}</b><small>${hint}</small></div>
     <div class="ctrl"><label class="switch"><input type="checkbox" data-routebool="${key}" ${r[key] ? 'checked' : ''}><span></span></label></div>
@@ -521,6 +620,12 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (d.preset) return call('setRouting', { preset: d.preset });
+  if (d.pick) return openPicker(d.pick);
+  if (d.unpick) {
+    const sets = { proxy: [], direct: [], block: [], ...(S.routing.sets || {}) };
+    sets[d.unpick] = (sets[d.unpick] || []).filter((n) => n !== d.name);
+    return call('setRouting', { sets });
+  }
   if (el.id === 'delay') {
     el.disabled = true; el.innerHTML = `${ICON.bolt}${t('home.checking')}`;
     const r = await call('realDelay');

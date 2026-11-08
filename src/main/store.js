@@ -30,6 +30,8 @@ const DEFAULT_STATE = {
     blockDomains: '',
     directProcesses: '',
     proxyProcesses: '',
+    // Picked rule sets (geosite-*/geoip-*) per list.
+    sets: { proxy: [], direct: [], block: [] },
   },
   // Set while we own the Windows proxy setting, so a crash can be cleaned up.
   proxyOwned: false,
@@ -45,7 +47,7 @@ class Store {
         ...this.state,
         ...raw,
         settings: { ...DEFAULT_STATE.settings, ...(raw.settings || {}) },
-        routing: { ...DEFAULT_STATE.routing, ...(raw.routing || {}) },
+        routing: { ...structuredClone(DEFAULT_STATE.routing), ...(raw.routing || {}) },
       };
       // v0.1 had a separate "ru-direct" preset; it is now a switch inside "global".
       if (this.state.routing.preset === 'ru-direct') {
