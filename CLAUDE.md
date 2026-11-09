@@ -17,10 +17,12 @@ The user writes in Russian; answer in Russian. UI strings exist in both `ru` and
 - `scripts/fetch-core.js` — downloads sing-box into `core/` (gitignored). `scripts/make-icons.js` — generates PNG icons.
 
 ## Routing model (`state.routing`)
-- `preset: 'global'` — final `proxy`; exceptions: `directDomains`, `directProcesses`, `ruDirect` (geoip-ru + geosite-category-ru + .ru/.su/.рф).
-- `preset: 'direct'` ("only list via VPN") — final `direct`; `proxyDomains` and `proxyProcesses` go via VPN; DNS final is local, listed domains resolve via remote DoH.
-- Both: `blockDomains`, `blockAds`, private IPs direct, `sing-box.exe` direct in TUN.
-- `sets: { proxy, direct, block }` — picked rule sets (`geosite-<service>`, `geoip-<country>`) from the SagerNet databases; `direct` is ignored in the `direct` preset. Rule order: block → proxy → direct. Picked geosite sets also get DNS rules (proxy → remote DoH, direct → local). Names are validated by `isRuleSetName` (they become file paths); URLs from `ruleSetUrl`.
+Each preset uses only its own lists (the other preset's lists stay saved but are ignored):
+- `preset: 'global'` — final `proxy`; exceptions only: `directDomains` + `sets.direct`, `directProcesses`, `ruDirect` (geoip-ru + geosite-category-ru + .ru/.su/.рф). Direct sites resolve via local DNS.
+- `preset: 'direct'` ("only list via VPN") — final `direct`; `proxyDomains` + `sets.proxy` and `proxyProcesses` go via VPN; DNS final is local, listed sites resolve via remote DoH.
+- Both: `blockAds` switch, private/LAN IPs direct (`ip_is_private` + explicit CIDRs, first rules), `sing-box.exe` direct in TUN. There is no user block list (removed by request; store migration deletes old `blockDomains`/`sets.block`).
+- Don't add `route_exclude_address` with private ranges to the TUN inbound: the TUN's own DNS address (172.19.0.x) is inside 172.16/12, and a router DNS in 192.168/16 would bypass DNS hijacking.
+- `sets` — picked rule sets (`geosite-<service>`, `geoip-<country>`) from the SagerNet databases. Names are validated by `isRuleSetName` (they become file paths); URLs from `ruleSetUrl`. geoip sets only match reliably in TUN mode (system-proxy traffic arrives as domain names).
 - Catalog of all set names: `net-utils.fetchRuleCatalog` (GitHub API `git/trees/rule-set`, ~2200 names, cached 24 h in `rulesets/catalog.json`). UI: "+ Сервис" button on list cards opens `openPicker()` in `app.js`; `POPULAR` there is the list shown before typing.
 
 ## Commands

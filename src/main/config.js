@@ -19,15 +19,16 @@ function ruleSetUrl(name) {
   return `https://raw.githubusercontent.com/${repo}/rule-set/${encodeURIComponent(name)}.srs`;
 }
 
-/** The user's picked rule sets that apply in the current preset. */
+/**
+ * The user's picked rule sets that apply in the current preset:
+ * "everything via VPN" uses only the direct (exceptions) list,
+ * "only list via VPN" uses only the proxy list.
+ */
 function activeSets(routing) {
   const sets = routing.sets || {};
   const pick = (k) => (Array.isArray(sets[k]) ? sets[k].filter(isRuleSetName) : []);
-  return {
-    proxy: pick('proxy'),
-    direct: routing.preset === 'direct' ? [] : pick('direct'),
-    block: pick('block'),
-  };
+  const listOnly = routing.preset === 'direct';
+  return { proxy: listOnly ? pick('proxy') : [], direct: listOnly ? [] : pick('direct') };
 }
 
 function neededRuleSets(routing) {
@@ -35,9 +36,13 @@ function neededRuleSets(routing) {
   if (routing.preset !== 'direct' && routing.ruDirect) list.push('geoip-ru', 'geosite-category-ru');
   if (routing.blockAds) list.push('geosite-category-ads-all');
   const a = activeSets(routing);
-  list.push(...a.proxy, ...a.direct, ...a.block);
+  list.push(...a.proxy, ...a.direct);
   return [...new Set(list)];
 }
+
+// Local networks never go through the VPN.
+const PRIVATE_V4 = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', '100.64.0.0/10'];
+const PRIVATE_V6 = ['fc00::/7', 'fe80::/10'];
 
 /** Split a user list (one per line / comma) into domain and IP/CIDR entries. */
 function parseList(text) {
@@ -119,6 +124,7 @@ function buildConfig(state, opts) {
     { action: 'sniff' },
     { protocol: 'dns', action: 'hijack-dns' },
     { ip_is_private: true, outbound: 'direct' },
+    { ip_cidr: PRIVATE_V4.concat(PRIVATE_V6), outbound: 'direct' },
   ];
   // Never loop the core's own traffic back into the tunnel.
   if (settings.mode === 'tun') rules.push({ process_name: ['sing-box.exe'], outbound: 'direct' });
@@ -127,52 +133,52 @@ function buildConfig(state, opts) {
   const pickedHave = (k) => picked[k].filter(have);
   const sitesOnly = (list) => list.filter((n) => n.startsWith('geosite-'));
 
-  rules.push(...listRule(routing.blockDomains, { action: 'reject' }));
-  const blockSets = pickedHave('block');
-  if (routing.blockAds && have('geosite-category-ads-all')) blockSets.push('geosite-category-ads-all');
-  if (blockSets.length) rules.push({ rule_set: [...new Set(blockSets)], action: 'reject' });
-
-  rules.push(...listRule(routing.proxyDomains, { outbound: 'proxy' }));
-  const proxySets = pickedHave('proxy');
-  if (proxySets.length) rules.push({ rule_set: proxySets, outbound: 'proxy' });
+  if (routing.blockAds && have('geosite-category-ads-all')) {
+    rules.push({ rule_set: ['geosite-category-ads-all'], action: 'reject' });
+  }
 
   const listOnly = routing.preset === 'direct';
   const strategy = settings.ipv6 ? 'prefer_ipv4' : 'ipv4_only';
   const dnsRules = [];
-  let procs = [];
-  let dnsFinal = 'dns-remote';
-
-  // Names of sites that go through the VPN are resolved by the remote DNS, so
-  // the ISP can neither see nor spoof them.
-  const proxyDomainList = parseList(routing.proxyDomains).domains;
-  if (proxyDomainList.length) dnsRules.push({ domain_suffix: proxyDomainList, server: 'dns-remote' });
-  if (sitesOnly(proxySets).length) dnsRules.push({ rule_set: sitesOnly(proxySets), server: 'dns-remote' });
+  let procs;
+  let dnsFinal;
 
   if (listOnly) {
     // Only the listed sites and programs use the VPN; everything else is direct.
+    rules.push(...listRule(routing.proxyDomains, { outbound: 'proxy' }));
+    const proxySets = pickedHave('proxy');
+    if (proxySets.length) rules.push({ rule_set: proxySets, outbound: 'proxy' });
     procs = parseProcesses(routing.proxyProcesses);
     if (procs.length) rules.push({ process_name: procs, outbound: 'proxy' });
+
+    // Names of sites that go through the VPN are resolved by the remote DNS,
+    // so the ISP can neither see nor spoof them.
+    const proxyDomainList = parseList(routing.proxyDomains).domains;
+    if (proxyDomainList.length) dnsRules.push({ domain_suffix: proxyDomainList, server: 'dns-remote' });
+    if (sitesOnly(proxySets).length) dnsRules.push({ rule_set: sitesOnly(proxySets), server: 'dns-remote' });
     dnsFinal = 'dns-local';
   } else {
-    procs = parseProcesses(routing.directProcesses);
-    if (procs.length) rules.push({ process_name: procs, outbound: 'direct' });
+    // Everything via VPN except the exceptions below.
     rules.push(...listRule(routing.directDomains, { outbound: 'direct' }));
     const directPicked = pickedHave('direct');
     if (directPicked.length) rules.push({ rule_set: directPicked, outbound: 'direct' });
-    if (sitesOnly(directPicked).length) dnsRules.push({ rule_set: sitesOnly(directPicked), server: 'dns-local' });
+    procs = parseProcesses(routing.directProcesses);
+    if (procs.length) rules.push({ process_name: procs, outbound: 'direct' });
 
-    const directSets = [];
+    const ruSets = [];
     if (routing.ruDirect) {
       rules.push({ domain_suffix: ['ru', 'su', 'xn--p1ai', 'xn--d1acj3b'], outbound: 'direct' });
-      for (const n of ['geosite-category-ru', 'geoip-ru']) if (have(n)) directSets.push(n);
-      if (directSets.length) rules.push({ rule_set: directSets, outbound: 'direct' });
+      for (const n of ['geosite-category-ru', 'geoip-ru']) if (have(n)) ruSets.push(n);
+      if (ruSets.length) rules.push({ rule_set: ruSets, outbound: 'direct' });
     }
 
+    // Direct sites are resolved by the local DNS (faster, region-correct answers).
     const directDomainList = parseList(routing.directDomains).domains;
     if (routing.ruDirect) directDomainList.push('ru', 'su', 'xn--p1ai');
     if (directDomainList.length) dnsRules.push({ domain_suffix: directDomainList, server: 'dns-local' });
-    const dnsSiteSets = directSets.filter((n) => n.startsWith('geosite'));
+    const dnsSiteSets = sitesOnly([...directPicked, ...ruSets]);
     if (dnsSiteSets.length) dnsRules.push({ rule_set: dnsSiteSets, server: 'dns-local' });
+    dnsFinal = 'dns-remote';
   }
 
   const dns = {

@@ -18,7 +18,7 @@
       usage: { upload: 3e9, download: 41e9, total: 100e9, expire: Date.now() / 1000 + 20 * 86400 } }],
     selected: { kind: 'server', id: 's0' },
     settings: { mode: 'proxy', mixedPort: 2080, dnsServer: '1.1.1.1', ipv6: false, tunStack: 'mixed', logLevel: 'warn', autoConnect: true, launchAtLogin: false, closeToTray: true, subUpdateHours: 12 },
-    routing: { preset: params.get('preset') || 'global', ruDirect: true, proxyProcesses: 'telegram.exe', sets: { proxy: ['geosite-youtube', 'geosite-openai'], direct: [], block: ['geosite-youtube@ads'] }, blockAds: true, directDomains: 'sberbank.ru\n192.168.0.0/16', proxyDomains: 'youtube.com', blockDomains: '', directProcesses: 'steam.exe' },
+    routing: { preset: params.get('preset') || 'global', ruDirect: true, proxyProcesses: 'telegram.exe', sets: { proxy: ['geosite-youtube', 'geosite-openai'], direct: ['geosite-yandex'] }, blockAds: true, directDomains: 'sberbank.ru\n192.168.0.0/16', proxyDomains: 'youtube.com', directProcesses: 'steam.exe' },
     isAdmin: false, version: '0.1.0', coreVersion: '1.14.4', lang: params.get('lang') || 'ru',
   };
   let status = { phase: params.get('phase') || 'on', since: Date.now() - 754e3, error: 'Ядро остановилось: connection refused', warnings: [] };

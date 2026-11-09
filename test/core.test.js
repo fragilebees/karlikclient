@@ -92,35 +92,52 @@ test('translations cover the same keys in both languages', () => {
   assert.deepStrictEqual(en.filter((k) => !ru.includes(k)), []);
 });
 
-test('picked rule sets become rules; bad names are ignored', () => {
+test('"everything via VPN" uses only the exceptions; bad names are ignored', () => {
   const { neededRuleSets, ruleSetUrl } = require('../src/main/config');
   const servers = [{ ...parseVless(REALITY).server, group: 'g' }];
   const routing = {
-    preset: 'global', proxyDomains: '', directDomains: '',
-    sets: { proxy: ['geosite-youtube', '../evil', 'geoip-us'], direct: ['geosite-yandex'], block: ['geosite-youtube@ads'] },
+    preset: 'global', ruDirect: true, blockAds: true, proxyDomains: 'youtube.com', directDomains: 'mybank.com',
+    sets: { proxy: ['geosite-youtube'], direct: ['geosite-yandex', '../evil', 'geoip-kz'] },
   };
-  assert.deepStrictEqual(neededRuleSets(routing), ['geosite-youtube', 'geoip-us', 'geosite-yandex', 'geosite-youtube@ads']);
+  assert.deepStrictEqual(neededRuleSets(routing),
+    ['geoip-ru', 'geosite-category-ru', 'geosite-category-ads-all', 'geosite-yandex', 'geoip-kz']);
   const paths = Object.fromEntries(neededRuleSets(routing).map((n) => [n, `C:/x/${n}.srs`]));
   const cfg = buildConfig({ servers, selected: { kind: 'server', id: servers[0].id }, settings: { mode: 'proxy' }, routing },
     { apiPort: 1, apiSecret: 's', ruleSetPaths: paths });
+  const json = JSON.stringify(cfg.route.rules);
+  assert.ok(!json.includes('youtube'), 'the VPN list is not used in this mode');
+  assert.strictEqual(cfg.route.final, 'proxy');
   const find = (pred) => cfg.route.rules.findIndex(pred);
-  const block = find((r) => r.action === 'reject' && r.rule_set && r.rule_set.includes('geosite-youtube@ads'));
-  const proxy = find((r) => r.outbound === 'proxy' && r.rule_set && r.rule_set.includes('geosite-youtube'));
+  const ads = find((r) => r.action === 'reject' && r.rule_set && r.rule_set.includes('geosite-category-ads-all'));
   const direct = find((r) => r.outbound === 'direct' && r.rule_set && r.rule_set.includes('geosite-yandex'));
-  assert.ok(block >= 0 && proxy > block && direct > proxy, 'block, then proxy, then direct');
-  // geoip sets are not used for DNS rules
-  assert.ok(cfg.dns.rules.some((r) => r.server === 'dns-remote' && r.rule_set.join() === 'geosite-youtube'));
-  assert.strictEqual(cfg.route.rule_set.length, 4);
+  assert.ok(ads >= 0 && direct > ads, 'ads are blocked before exceptions');
+  assert.ok(cfg.route.rules.some((r) => r.outbound === 'direct' && r.domain_suffix && r.domain_suffix.includes('mybank.com')));
+  // only geosite sets go to DNS rules
+  assert.ok(cfg.dns.rules.some((r) => r.server === 'dns-local' && r.rule_set && r.rule_set.includes('geosite-yandex') && !r.rule_set.includes('geoip-kz')));
   assert.match(ruleSetUrl('geoip-us'), /sing-geoip\/rule-set\/geoip-us\.srs$/);
   assert.match(ruleSetUrl('geosite-youtube@ads'), /sing-geosite\/rule-set\/geosite-youtube%40ads\.srs$/);
   assert.throws(() => ruleSetUrl('geosite-../x'));
 });
 
-test('"only list" mode ignores the direct list sets', () => {
+test('"only list" mode ignores the exceptions', () => {
   const servers = [{ ...parseVless(REALITY).server, group: 'g' }];
-  const routing = { preset: 'direct', sets: { proxy: ['geosite-telegram'], direct: ['geosite-yandex'], block: [] } };
+  const routing = { preset: 'direct', ruDirect: true, directDomains: 'mybank.com', directProcesses: 'steam',
+    sets: { proxy: ['geosite-telegram'], direct: ['geosite-yandex'] } };
   const cfg = buildConfig({ servers, selected: { kind: 'server', id: servers[0].id }, settings: { mode: 'proxy' }, routing },
     { apiPort: 1, apiSecret: 's', ruleSetPaths: { 'geosite-telegram': 'a', 'geosite-yandex': 'b' } });
-  assert.ok(!JSON.stringify(cfg).includes('geosite-yandex'));
+  const json = JSON.stringify(cfg);
+  for (const s of ['geosite-yandex', 'mybank.com', 'steam.exe', 'geoip-ru']) assert.ok(!json.includes(s), s);
   assert.ok(cfg.route.rules.some((r) => r.outbound === 'proxy' && r.rule_set && r.rule_set.includes('geosite-telegram')));
+});
+
+test('local networks always go direct', () => {
+  const servers = [{ ...parseVless(REALITY).server, group: 'g' }];
+  for (const preset of ['global', 'direct']) {
+    const cfg = buildConfig({ servers, selected: { kind: 'server', id: servers[0].id }, settings: { mode: 'tun' }, routing: { preset } },
+      { apiPort: 1, apiSecret: 's', ruleSetPaths: {} });
+    const lan = cfg.route.rules.findIndex((r) => r.outbound === 'direct' && r.ip_cidr && r.ip_cidr.includes('192.168.0.0/16'));
+    const firstOther = cfg.route.rules.findIndex((r) => r.outbound === 'proxy' || r.action === 'reject');
+    assert.ok(lan >= 0 && (firstOther < 0 || lan < firstOther), preset);
+    assert.ok(cfg.route.rules.some((r) => r.ip_is_private === true && r.outbound === 'direct'));
+  }
 });

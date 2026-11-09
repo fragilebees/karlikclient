@@ -285,7 +285,7 @@ const POPULAR = [
 const setLabel = (n) => n.replace(/^geosite-/, 'geosite:').replace(/^geoip-/, 'geoip:');
 
 async function openPicker(setKey) {
-  const titles = { proxy: S.routing.preset === 'direct' ? t('routing.vpnList') : t('routing.proxyList'), direct: t('routing.directList'), block: t('routing.block') };
+  const titles = { proxy: t('routing.vpnList'), direct: t('routing.directList') };
   const selected = new Set(((S.routing.sets || {})[setKey]) || []);
   const root = $('#modal');
   root.innerHTML = `<div class="modal picker" role="dialog">
@@ -328,7 +328,7 @@ async function openPicker(setKey) {
     root.innerHTML = '';
     document.removeEventListener('keydown', onKey);
     if (save) {
-      const sets = { proxy: [], direct: [], block: [], ...(S.routing.sets || {}) };
+      const sets = { proxy: [], direct: [], ...(S.routing.sets || {}) };
       sets[setKey] = [...selected];
       await call('setRouting', { sets });
     }
@@ -486,7 +486,7 @@ function renderServers() {
 function renderRouting() {
   const r = S.routing;
   const listOnly = r.preset === 'direct';
-  const setKeyOf = { proxyDomains: 'proxy', directDomains: 'direct', blockDomains: 'block' };
+  const setKeyOf = { proxyDomains: 'proxy', directDomains: 'direct' };
   const list = (key, title, hint, ph) => {
     const setKey = setKeyOf[key];
     const picked = setKey ? ((r.sets || {})[setKey] || []) : [];
@@ -503,15 +503,12 @@ function renderRouting() {
 
   const lists = listOnly
     ? [
-      list('proxyDomains', t('routing.vpnList'), t('routing.proxyListHint'), 'youtube.com\ninstagram.com\nchatgpt.com'),
+      list('proxyDomains', t('routing.vpnList'), t('routing.vpnListHint'), 'youtube.com\ninstagram.com\nchatgpt.com'),
       list('proxyProcesses', t('routing.proxyProc'), t('routing.proxyProcHint'), 'telegram.exe\ndiscord.exe'),
-      list('blockDomains', t('routing.block'), t('routing.blockHint'), 'example-tracker.com'),
     ]
     : [
-      list('proxyDomains', t('routing.proxyList'), t('routing.proxyListHint'), 'youtube.com\ninstagram.com'),
-      list('directDomains', t('routing.directList'), t('routing.directListHint'), 'mybank.com\n192.168.0.0/16'),
+      list('directDomains', t('routing.directList'), t('routing.directListHint'), 'mybank.com\ngosuslugi.ru'),
       list('directProcesses', t('routing.directProc'), t('routing.directProcHint'), 'steam.exe\nqbittorrent.exe'),
-      list('blockDomains', t('routing.block'), t('routing.blockHint'), 'example-tracker.com'),
     ];
 
   return `<h1>${t('routing.title')}</h1><p class="sub">${t('routing.sub')}</p>
@@ -522,6 +519,7 @@ function renderRouting() {
   <div class="card" style="margin-bottom:14px">
     ${listOnly ? '' : toggleRow('ruDirect', t('routing.ruDirect'), t('routing.ruDirectHint'))}
     ${toggleRow('blockAds', t('routing.ads'), t('routing.adsHint'))}
+    <div class="setting lan-note"><div class="label"><small>${t('routing.lanNote')}</small></div></div>
   </div>
   <div class="lists">${lists.join('')}</div>`;
 }
@@ -622,7 +620,7 @@ document.addEventListener('click', async (e) => {
   if (d.preset) return call('setRouting', { preset: d.preset });
   if (d.pick) return openPicker(d.pick);
   if (d.unpick) {
-    const sets = { proxy: [], direct: [], block: [], ...(S.routing.sets || {}) };
+    const sets = { proxy: [], direct: [], ...(S.routing.sets || {}) };
     sets[d.unpick] = (sets[d.unpick] || []).filter((n) => n !== d.name);
     return call('setRouting', { sets });
   }

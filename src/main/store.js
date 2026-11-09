@@ -27,11 +27,10 @@ const DEFAULT_STATE = {
     blockAds: false,
     directDomains: '',
     proxyDomains: '',
-    blockDomains: '',
     directProcesses: '',
     proxyProcesses: '',
     // Picked rule sets (geosite-*/geoip-*) per list.
-    sets: { proxy: [], direct: [], block: [] },
+    sets: { proxy: [], direct: [] },
   },
   // Set while we own the Windows proxy setting, so a crash can be cleaned up.
   proxyOwned: false,
@@ -54,6 +53,9 @@ class Store {
         this.state.routing.preset = 'global';
         this.state.routing.ruDirect = true;
       }
+      // v0.2 had a "block" list; it was removed (ad blocking stays a switch).
+      delete this.state.routing.blockDomains;
+      if (this.state.routing.sets) delete this.state.routing.sets.block;
     } catch { /* first run or broken file */ }
     this._timer = null;
   }
