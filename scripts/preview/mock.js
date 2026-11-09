@@ -20,6 +20,14 @@
     settings: { mode: 'proxy', mixedPort: 2080, dnsServer: '1.1.1.1', ipv6: false, tunStack: 'mixed', logLevel: 'warn', autoConnect: true, launchAtLogin: false, closeToTray: true, subUpdateHours: 12 },
     routing: { preset: params.get('preset') || 'global', ruDirect: true, proxyProcesses: 'telegram.exe', sets: { proxy: ['geosite-youtube', 'geosite-openai'], direct: ['geosite-yandex'] }, blockAds: true, directDomains: 'sberbank.ru\n192.168.0.0/16', proxyDomains: 'youtube.com', directProcesses: 'steam.exe' },
     isAdmin: false, version: '0.1.0', coreVersion: '1.14.4', lang: params.get('lang') || 'ru',
+    checks: [
+      { id: 'c1', url: 'https://www.youtube.com/' }, { id: 'c2', url: 'https://telegram.org/' },
+      { id: 'c3', url: 'https://chatgpt.com/' }, { id: 'c4', url: 'https://www.instagram.com/' },
+    ],
+  };
+  const checkResults = {
+    c1: { state: 'ok', code: 200, ms: 182, via: 'vpn' }, c2: { state: 'ok', code: 301, ms: 240, via: 'vpn' },
+    c3: { state: 'warn', code: 403, ms: 391, via: 'vpn' }, c4: { state: 'fail', error: 'reset', via: 'vpn' },
   };
   let status = { phase: params.get('phase') || 'on', since: Date.now() - 754e3, error: 'Ядро остановилось: connection refused', warnings: [] };
   const listeners = {};
@@ -28,8 +36,16 @@
   window.vpn = new Proxy({
     on: (c, f) => (listeners[c] = listeners[c] || []).push(f),
     getState: () => Promise.resolve({ state, status, traffic: { up: 48200, down: 2310000, totalUp: 31e6, totalDown: 812e6 },
-      logs: [{ line: '+0300 2026-11-08 12:00:01 INFO sing-box started (0.31s)' }, { line: '+0300 2026-11-08 12:00:09 WARN dns: exchange failed' }] }),
-    ruleCatalog: () => Promise.resolve({ ok: true, names: ['geosite-youtube', 'geosite-youtube@ads', 'geosite-youtube@cn', 'geosite-youtubemusic', 'geosite-telegram', 'geosite-openai', 'geosite-google', 'geosite-instagram', 'geosite-discord', 'geosite-netflix', 'geosite-category-ads-all', 'geosite-category-ru', 'geoip-ru', 'geoip-us', 'geoip-nl', 'geoip-de'] }),
+      logs: [{ line: '+0300 2026-11-08 12:00:01 INFO sing-box started (0.31s)' }, { line: '+0300 2026-11-08 12:00:09 WARN dns: exchange failed' }], checks: checkResults }),
+    addCheck: (url) => { const id = 'c' + Date.now(); state.checks.push({ id, url: url.includes('://') ? url : `https://${url}/` }); emit('state', state); emit('check', { id, result: { state: 'ok', code: 200, ms: 120, via: 'vpn' } }); return ok(); },
+    removeCheck: (id) => { state.checks = state.checks.filter((c) => c.id !== id); emit('state', state); return ok(); },
+    runChecks: (ids) => {
+      const list = state.checks.filter((c) => !ids || ids.includes(c.id));
+      list.forEach((c) => emit('check', { id: c.id, result: { state: 'checking' } }));
+      setTimeout(() => list.forEach((c) => emit('check', { id: c.id, result: checkResults[c.id] || { state: 'ok', code: 200, ms: 150, via: 'vpn' } })), 800);
+      return ok();
+    },
+    ruleCatalog: () => Promise.resolve({ ok: true, names: ['geosite-youtube', 'geosite-youtube@ads', 'geosite-telegram', 'geoip-telegram', 'acl-Telegram', 'geosite-discord', 'acl-Discord', 'geosite-openai', 'geoip-openai', 'geosite-google', 'geoip-google', 'geosite-blocked@ru', 'geoip-blocked@ru', 'geosite-category-ru', 'geoip-ru', 'geosite-yandex'] }),
     toggle: () => { status = { ...status, phase: status.phase === 'on' ? 'off' : 'on', since: Date.now() }; emit('status', status); return ok(); },
     select: (sel) => { state.selected = sel; emit('state', state); return ok(); },
     setSettings: (p) => { Object.assign(state.settings, p); if (p.language) state.lang = p.language === 'auto' ? 'ru' : p.language; emit('state', state); return ok(); },

@@ -5,13 +5,13 @@ const methods = [
   'getState', 'connect', 'disconnect', 'toggle', 'importText', 'importClipboard', 'scanScreen', 'scanFile',
   'select', 'removeServer', 'renameServer', 'copyLink', 'addSubscription', 'updateSubscription',
   'updateAllSubscriptions', 'editSubscription', 'removeSubscription', 'ping', 'realDelay', 'setSettings',
-  'setRouting', 'ruleCatalog', 'restartAsAdmin', 'clearLogs', 'openDataDir', 'minimize', 'close',
+  'setRouting', 'ruleCatalog', 'addCheck', 'removeCheck', 'runChecks', 'restartAsAdmin', 'clearLogs', 'openDataDir', 'minimize', 'close',
 ];
 
 const api = {};
 for (const m of methods) api[m] = (...args) => ipcRenderer.invoke(m, ...args);
 api.on = (channel, fn) => {
-  if (!['state', 'status', 'traffic', 'log', 'ping'].includes(channel)) return;
+  if (!['state', 'status', 'traffic', 'log', 'ping', 'check'].includes(channel)) return;
   ipcRenderer.on(channel, (_e, data) => fn(data));
 };
 

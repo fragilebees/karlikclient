@@ -4,10 +4,13 @@
 const net = require('net');
 const { toOutbound } = require('./vless');
 
-// Rule sets come from the SagerNet databases: geosite-<service> (domains) and
-// geoip-<country> (IP ranges). Files are downloaded by net-utils.ensureRuleSets.
-const RULE_SET_NAME = /^(geosite|geoip)-[a-z0-9@!._-]+$/i;
-const RULE_SET_REPOS = { geosite: 'SagerNet/sing-geosite', geoip: 'SagerNet/sing-geoip' };
+// Rule sets come from KaringX/karing-ruleset (the lists Karing uses), branch
+// `sing`: geosite-<x> (domains of a service), geoip-<x> (IP ranges of a
+// country or a service, e.g. telegram), acl-<X> (ACL4SSR service lists).
+// Files are downloaded by net-utils.ensureRuleSets.
+const RULE_SET_NAME = /^(geosite|geoip|acl)-[a-z0-9@!._-]+$/i;
+const RULE_SET_BASE = 'https://raw.githubusercontent.com/KaringX/karing-ruleset/sing/';
+const RULE_SET_DIRS = { geosite: 'geo/geosite/', geoip: 'geo/geoip/', acl: 'ACL4SSR/' };
 
 function isRuleSetName(name) {
   return typeof name === 'string' && RULE_SET_NAME.test(name) && !name.includes('..');
@@ -15,8 +18,9 @@ function isRuleSetName(name) {
 
 function ruleSetUrl(name) {
   if (!isRuleSetName(name)) throw new Error(`Bad rule-set name: ${name}`);
-  const repo = RULE_SET_REPOS[name.split('-')[0].toLowerCase()];
-  return `https://raw.githubusercontent.com/${repo}/rule-set/${encodeURIComponent(name)}.srs`;
+  const i = name.indexOf('-');
+  const kind = name.slice(0, i).toLowerCase();
+  return `${RULE_SET_BASE}${RULE_SET_DIRS[kind]}${encodeURIComponent(name.slice(i + 1))}.srs`;
 }
 
 /**
@@ -64,9 +68,19 @@ function parseList(text) {
 function parseProcesses(text) {
   return String(text || '')
     .split(/[\n,;]+/)
-    .map((s) => s.trim())
+    .map((s) => s.trim().replace(/^.*[\\/]/, ''))
     .filter(Boolean)
     .map((s) => (/\.exe$/i.test(s) ? s : `${s}.exe`));
+}
+
+/**
+ * Rule matching programs by file name, ignoring case ("telegram.exe" must
+ * match "Telegram.exe"; sing-box's process_name is case-sensitive).
+ */
+function processRule(names, extra) {
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const unique = [...new Map(names.map((n) => [n.toLowerCase(), n])).values()];
+  return { process_path_regex: unique.map((n) => `(?i)(^|[\\\\/])${esc(n)}$`), ...extra };
 }
 
 function listRule(text, extra) {
@@ -131,7 +145,7 @@ function buildConfig(state, opts) {
 
   const picked = activeSets(routing);
   const pickedHave = (k) => picked[k].filter(have);
-  const sitesOnly = (list) => list.filter((n) => n.startsWith('geosite-'));
+  const sitesOnly = (list) => list.filter((n) => !n.startsWith('geoip-'));
 
   if (routing.blockAds && have('geosite-category-ads-all')) {
     rules.push({ rule_set: ['geosite-category-ads-all'], action: 'reject' });
@@ -148,8 +162,9 @@ function buildConfig(state, opts) {
     rules.push(...listRule(routing.proxyDomains, { outbound: 'proxy' }));
     const proxySets = pickedHave('proxy');
     if (proxySets.length) rules.push({ rule_set: proxySets, outbound: 'proxy' });
-    procs = parseProcesses(routing.proxyProcesses);
-    if (procs.length) rules.push({ process_name: procs, outbound: 'proxy' });
+    const apps = parseProcesses(routing.proxyProcesses);
+    if (apps.length) rules.push(processRule(apps, { outbound: 'proxy' }));
+    procs = apps.length > 0;
 
     // Names of sites that go through the VPN are resolved by the remote DNS,
     // so the ISP can neither see nor spoof them.
@@ -162,8 +177,9 @@ function buildConfig(state, opts) {
     rules.push(...listRule(routing.directDomains, { outbound: 'direct' }));
     const directPicked = pickedHave('direct');
     if (directPicked.length) rules.push({ rule_set: directPicked, outbound: 'direct' });
-    procs = parseProcesses(routing.directProcesses);
-    if (procs.length) rules.push({ process_name: procs, outbound: 'direct' });
+    const apps = parseProcesses(routing.directProcesses);
+    if (apps.length) rules.push(processRule(apps, { outbound: 'direct' }));
+    procs = apps.length > 0;
 
     const ruSets = [];
     if (routing.ruDirect) {
@@ -225,7 +241,7 @@ function buildConfig(state, opts) {
       clash_api: { external_controller: `127.0.0.1:${opts.apiPort}`, secret: opts.apiSecret },
     },
   };
-  if (settings.mode === 'tun' || procs.length) config.route.find_process = true;
+  if (settings.mode === 'tun' || procs) config.route.find_process = true;
   if (opts.cachePath) config.experimental.cache_file = { enabled: true, path: opts.cachePath };
   return config;
 }

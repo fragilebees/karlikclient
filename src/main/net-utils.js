@@ -54,8 +54,11 @@ async function ensureRuleSets(names, dir) {
 
 const CATALOG_MAX_AGE = 24 * 3600 * 1000;
 
+// Folders of KaringX/karing-ruleset (branch `sing`) → name prefix.
+const CATALOG_DIRS = [['geo/geosite/', 'geosite'], ['geo/geoip/', 'geoip'], ['ACL4SSR/', 'acl']];
+
 /**
- * List of every available rule set (geosite-* and geoip-*), cached for a day.
+ * List of every available rule set (geosite-*, geoip-*, acl-*), cached for a day.
  * Returns { names, updatedAt, stale } — stale when the refresh failed and the cache is used.
  */
 async function fetchRuleCatalog(dir) {
@@ -64,15 +67,20 @@ async function fetchRuleCatalog(dir) {
   try { cached = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none */ }
   if (cached && Date.now() - cached.updatedAt < CATALOG_MAX_AGE) return { ...cached, stale: false };
   try {
+    const res = await fetchWithTimeout('https://api.github.com/repos/KaringX/karing-ruleset/git/trees/sing?recursive=1',
+      { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'LumenVPN' } }, 30000);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
     const names = [];
-    for (const repo of ['SagerNet/sing-geosite', 'SagerNet/sing-geoip']) {
-      const res = await fetchWithTimeout(`https://api.github.com/repos/${repo}/git/trees/rule-set`,
-        { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'LumenVPN' } }, 30000);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      for (const item of data.tree || []) {
-        const name = String(item.path || '').replace(/.srs$/, '');
-        if (item.path.endsWith('.srs') && isRuleSetName(name)) names.push(name);
+    for (const item of data.tree || []) {
+      const p = String(item.path || '');
+      if (item.type !== 'blob' || !p.endsWith('.srs')) continue;
+      for (const [folder, prefix] of CATALOG_DIRS) {
+        const rest = p.slice(folder.length, -4);
+        if (p.startsWith(folder) && !rest.includes('/')) {
+          const name = `${prefix}-${rest}`;
+          if (isRuleSetName(name)) names.push(name);
+        }
       }
     }
     if (!names.length) throw new Error('empty catalog');
@@ -84,6 +92,32 @@ async function fetchRuleCatalog(dir) {
     if (cached) return { ...cached, stale: true };
     throw e;
   }
+}
+
+/** Turn user input like "example.com" into a full URL, or null if it is not a site address. */
+function normalizeCheckUrl(raw) {
+  let u = String(raw || '').trim();
+  if (!u) return null;
+  if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
+  try {
+    const url = new URL(u);
+    if (!url.hostname.includes('.') && url.hostname !== 'localhost') return null;
+    return url.toString();
+  } catch { return null; }
+}
+
+/** Map a Chromium network error (net.fetch) to a short reason code for the UI. */
+function checkErrorCode(e) {
+  const m = /net::(ERR_[A-Z_]+)/.exec(String(e && e.message));
+  const code = m ? m[1] : (e && e.name === 'AbortError' ? 'TIMEOUT' : '');
+  if (['TIMEOUT', 'ERR_TIMED_OUT', 'ERR_CONNECTION_TIMED_OUT'].includes(code)) return 'timeout';
+  if (['ERR_NAME_NOT_RESOLVED', 'ERR_NAME_RESOLUTION_FAILED'].includes(code)) return 'dns';
+  if (['ERR_CONNECTION_RESET', 'ERR_CONNECTION_CLOSED', 'ERR_EMPTY_RESPONSE', 'ERR_CONNECTION_ABORTED'].includes(code)) return 'reset';
+  if (code === 'ERR_CONNECTION_REFUSED') return 'refused';
+  if (/CERT|SSL/.test(code)) return 'tls';
+  if (/PROXY|TUNNEL/.test(code)) return 'proxy';
+  if (['ERR_INTERNET_DISCONNECTED', 'ERR_ADDRESS_UNREACHABLE', 'ERR_NETWORK_CHANGED'].includes(code)) return 'offline';
+  return code || 'other';
 }
 
 /** Download a subscription and return { servers, title }. */
@@ -138,4 +172,4 @@ async function pool(items, limit, fn) {
   await Promise.all(workers);
 }
 
-module.exports = { fetchRuleCatalog, ensureRuleSets, fetchSubscription, tcpPing, pool, fetchWithTimeout, setFetch };
+module.exports = { normalizeCheckUrl, checkErrorCode, fetchRuleCatalog, ensureRuleSets, fetchSubscription, tcpPing, pool, fetchWithTimeout, setFetch };

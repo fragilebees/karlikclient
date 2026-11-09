@@ -76,7 +76,7 @@
     'routing.directList': 'Сайты напрямую',
     'routing.directListHint': 'Исключения: эти сайты и сервисы открываются без VPN. Домены или IP, по одному на строке.',
     'routing.directProc': 'Программы напрямую', 'routing.directProcHint': 'Имена .exe-файлов. Удобно для игр и торрентов. Работает в режиме «Весь трафик» и для программ, которые используют системный прокси.',
-    'routing.proxyProc': 'Программы через VPN', 'routing.proxyProcHint': 'Имена .exe-файлов. Работает в режиме «Весь трафик» и для программ, которые используют системный прокси.',
+    'routing.proxyProc': 'Программы через VPN', 'routing.proxyProcHint': 'Имена .exe-файлов, регистр не важен. Надёжно работает в режиме «Весь трафик»: в режиме «Системный прокси» программа должна сама использовать системный прокси.',
     'routing.lanNote': 'Локальная сеть (192.168.x.x, 10.x.x.x и другие частные адреса) всегда работает напрямую: роутер, принтеры и сетевые диски доступны без VPN.',
     'routing.saved': 'Правила сохранены',
 
@@ -108,12 +108,25 @@
     // service picker
     'picker.btn': 'Сервис', 'picker.btnTitle': 'Добавить сервис из базы (YouTube, Telegram…)',
     'picker.title': 'Сервисы: {list}', 'picker.remove': 'Убрать',
-    'picker.text': 'Готовые списки адресов: geosite — домены сервиса, geoip — IP-адреса страны. Списки обновляются автоматически.',
+    'picker.text': 'Готовые списки из базы Karing. geosite — домены сервиса, geoip — IP-адреса сервиса или страны, acl — списки ACL4SSR. Программы вроде Telegram подключаются по IP-адресам — для них добавьте и geoip-список (например, geoip:telegram) или впишите программу в список программ. blocked@ru — сайты, заблокированные в России.',
     'picker.search': 'Поиск: youtube, telegram, openai…', 'picker.loading': 'Загружаю список сервисов…',
     'picker.popular': 'Популярные — или начните вводить название', 'picker.found': 'Найдено: {n}',
     'picker.none': 'Ничего не найдено', 'picker.count': 'Выбрано: {n}',
     'picker.stale': 'Не удалось обновить список сервисов, показан сохранённый',
     'err.catalog': 'Не удалось загрузить список сервисов: {e}',
+
+    // site availability panel
+    'check.title': 'Доступность сайтов', 'check.subVpn': 'Проверка идёт через VPN с вашими маршрутами — как у браузера.',
+    'check.subDirect': 'VPN выключен — проверка идёт напрямую, без VPN.',
+    'check.runAll': 'Проверить все', 'check.recheck': 'Проверить', 'check.remove': 'Убрать',
+    'check.add': 'Добавить', 'check.placeholder': 'Сайт или адрес: example.com или https://example.com/path',
+    'check.empty': 'Добавьте сайты, доступность которых хотите проверять.',
+    'check.never': 'не проверялся', 'check.checking': 'проверяю…', 'check.ok': 'Доступен', 'check.httpError': 'Отвечает с ошибкой',
+    'check.fail': 'Недоступен', 'check.viaVpn': 'через VPN', 'check.viaDirect': 'напрямую',
+    'check.err.timeout': 'не отвечает', 'check.err.dns': 'домен не найден', 'check.err.reset': 'соединение сброшено',
+    'check.err.refused': 'соединение отклонено', 'check.err.tls': 'ошибка TLS-сертификата', 'check.err.proxy': 'VPN не смог подключиться',
+    'check.err.offline': 'нет сети', 'check.err.other': 'ошибка соединения',
+    'err.checkUrl': 'Не похоже на адрес сайта', 'err.checkDup': 'Этот сайт уже в списке',
 
     // tray
     'tray.on': 'Подключено: {name}', 'tray.off': 'Отключено', 'tray.connect': 'Подключить', 'tray.disconnect': 'Отключить',
@@ -200,7 +213,7 @@
     'routing.directList': 'Sites direct',
     'routing.directListHint': 'Exceptions: these sites and services open without the VPN. Domains or IPs, one per line.',
     'routing.directProc': 'Apps direct', 'routing.directProcHint': '.exe file names. Handy for games and torrents. Works in “All traffic” mode and for apps that use the system proxy.',
-    'routing.proxyProc': 'Apps via VPN', 'routing.proxyProcHint': '.exe file names. Works in “All traffic” mode and for apps that use the system proxy.',
+    'routing.proxyProc': 'Apps via VPN', 'routing.proxyProcHint': '.exe file names, any case. Reliable in “All traffic” mode; in “System proxy” mode the app itself must use the system proxy.',
     'routing.lanNote': 'The local network (192.168.x.x, 10.x.x.x and other private addresses) always goes direct: your router, printers and network drives work without the VPN.',
     'routing.saved': 'Rules saved',
 
@@ -229,12 +242,24 @@
 
     'picker.btn': 'Service', 'picker.btnTitle': 'Add a service from the database (YouTube, Telegram…)',
     'picker.title': 'Services: {list}', 'picker.remove': 'Remove',
-    'picker.text': 'Ready-made address lists: geosite — a service’s domains, geoip — a country’s IP ranges. Lists update automatically.',
+    'picker.text': 'Ready-made lists from the Karing database. geosite — a service’s domains, geoip — IP ranges of a service or country, acl — ACL4SSR lists. Apps like Telegram connect by IP address — add a geoip list too (e.g. geoip:telegram) or put the app in the apps list. blocked@ru — sites blocked in Russia.',
     'picker.search': 'Search: youtube, telegram, openai…', 'picker.loading': 'Loading the service list…',
     'picker.popular': 'Popular — or start typing a name', 'picker.found': 'Found: {n}',
     'picker.none': 'Nothing found', 'picker.count': 'Selected: {n}',
     'picker.stale': 'Could not refresh the service list; showing the saved one',
     'err.catalog': 'Could not load the service list: {e}',
+
+    'check.title': 'Site availability', 'check.subVpn': 'Checked through the VPN with your routing rules — like a browser.',
+    'check.subDirect': 'VPN is off — checked directly, without the VPN.',
+    'check.runAll': 'Check all', 'check.recheck': 'Check', 'check.remove': 'Remove',
+    'check.add': 'Add', 'check.placeholder': 'Site or address: example.com or https://example.com/path',
+    'check.empty': 'Add sites whose availability you want to check.',
+    'check.never': 'not checked', 'check.checking': 'checking…', 'check.ok': 'Available', 'check.httpError': 'Responds with an error',
+    'check.fail': 'Unavailable', 'check.viaVpn': 'via VPN', 'check.viaDirect': 'direct',
+    'check.err.timeout': 'no response', 'check.err.dns': 'domain not found', 'check.err.reset': 'connection reset',
+    'check.err.refused': 'connection refused', 'check.err.tls': 'TLS certificate error', 'check.err.proxy': 'VPN could not connect',
+    'check.err.offline': 'no network', 'check.err.other': 'connection error',
+    'err.checkUrl': 'That does not look like a site address', 'err.checkDup': 'This site is already in the list',
 
     'tray.on': 'Connected: {name}', 'tray.off': 'Disconnected', 'tray.connect': 'Connect', 'tray.disconnect': 'Disconnect',
     'tray.open': 'Open window', 'tray.quit': 'Quit',

@@ -2,7 +2,7 @@
 
 const {
   app, BrowserWindow, Tray, Menu, ipcMain, clipboard, dialog, nativeImage,
-  desktopCapturer, screen, net: electronNet, shell,
+  desktopCapturer, screen, net: electronNet, shell, session,
 } = require('electron');
 const path = require('path');
 const net = require('net');
@@ -54,6 +54,7 @@ function publicState() {
     selected: s.selected,
     settings: s.settings,
     routing: s.routing,
+    checks: s.checks,
     isAdmin: admin,
     version: app.getVersion(),
     coreVersion,
@@ -165,7 +166,7 @@ async function connect() {
     await stopCore();
     const warnings = [];
     const wanted = neededRuleSets(s.routing);
-    const { paths, missing } = await netUtils.ensureRuleSets(wanted, path.join(DATA, 'rulesets'));
+    const { paths, missing } = await netUtils.ensureRuleSets(wanted, path.join(DATA, 'rule-sets'));
     if (missing.length) warnings.push(t('err.rulesets', { names: missing.join(', ') }));
 
     core.apiPort = await freePort();
@@ -267,10 +268,86 @@ async function autoUpdateSubs() {
   }
 }
 
+// ---------------------------------------------------------------- site checks
+
+// Results live in memory only: { [id]: { state, code, ms, error, via, at } }.
+const checkResults = {};
+
+const { normalizeCheckUrl, checkErrorCode } = netUtils;
+
+/**
+ * Checks go the same way the user's traffic does: through the local proxy when
+ * connected in system-proxy mode, otherwise direct (in TUN mode "direct" is
+ * captured by the tunnel and routed by the rules).
+ */
+async function checkerSession() {
+  const ses = session.fromPartition('site-check');
+  const { mode, mixedPort } = store.get().settings;
+  const proxied = status.phase === 'on' && mode === 'proxy';
+  await ses.setProxy(proxied ? { proxyRules: `127.0.0.1:${mixedPort}` } : { mode: 'direct' });
+  await ses.closeAllConnections();
+  return ses;
+}
+
+async function checkOne(item, ses) {
+  const via = status.phase === 'on' ? 'vpn' : 'direct';
+  checkResults[item.id] = { ...(checkResults[item.id] || {}), state: 'checking' };
+  send('check', { id: item.id, result: checkResults[item.id] });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  const start = Date.now();
+  let result;
+  try {
+    const res = await ses.fetch(item.url, { method: 'GET', redirect: 'manual', cache: 'no-store', signal: ctrl.signal });
+    const ms = Date.now() - start;
+    try { if (res.body) await res.body.cancel(); } catch { /* ignore */ }
+    // Any HTTP answer means the site is reachable; 4xx/5xx are shown as a warning.
+    result = { state: res.status >= 400 ? 'warn' : 'ok', code: res.status, ms, via };
+  } catch (e) {
+    result = { state: 'fail', error: checkErrorCode(e), via };
+  } finally {
+    clearTimeout(timer);
+  }
+  result.at = Date.now();
+  checkResults[item.id] = result;
+  send('check', { id: item.id, result });
+  return result;
+}
+
+async function runChecks(ids) {
+  const list = store.get().checks.filter((c) => !ids || ids.includes(c.id));
+  if (!list.length) return { ok: true };
+  const ses = await checkerSession();
+  await netUtils.pool(list, 6, (item) => checkOne(item, ses));
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------- IPC
 
 const handlers = {
-  getState: () => ({ state: publicState(), status, traffic, logs: core.logs.slice(-300) }),
+  getState: () => ({ state: publicState(), status, traffic, logs: core.logs.slice(-300), checks: checkResults }),
+
+  addCheck(raw) {
+    const url = normalizeCheckUrl(raw);
+    if (!url) return { ok: false, error: 'err.checkUrl' };
+    const s = store.get();
+    if (s.checks.some((c) => c.url === url)) return { ok: false, error: 'err.checkDup' };
+    const item = { id: `chk-${Date.now().toString(36)}`, url };
+    s.checks.push(item);
+    store.save();
+    pushState();
+    runChecks([item.id]);
+    return { ok: true, id: item.id };
+  },
+
+  removeCheck(id) {
+    store.update((s) => { s.checks = s.checks.filter((c) => c.id !== id); });
+    delete checkResults[id];
+    pushState();
+    return { ok: true };
+  },
+
+  runChecks: (ids) => runChecks(ids),
 
   connect: () => connect(),
   disconnect: () => disconnect(),
@@ -446,7 +523,7 @@ const handlers = {
 
   async ruleCatalog() {
     try {
-      const r = await netUtils.fetchRuleCatalog(path.join(DATA, 'rulesets'));
+      const r = await netUtils.fetchRuleCatalog(path.join(DATA, 'rule-sets'));
       return { ok: true, names: r.names, stale: r.stale };
     } catch (e) {
       return { ok: false, error: t('err.catalog', { e: e.name === 'AbortError' ? t('err.timeout') : e.message }) };

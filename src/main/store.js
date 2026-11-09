@@ -32,6 +32,12 @@ const DEFAULT_STATE = {
     // Picked rule sets (geosite-*/geoip-*) per list.
     sets: { proxy: [], direct: [] },
   },
+  // Sites for the availability panel on the home screen.
+  checks: [
+    { id: 'chk-youtube', url: 'https://www.youtube.com/' },
+    { id: 'chk-telegram', url: 'https://telegram.org/' },
+    { id: 'chk-chatgpt', url: 'https://chatgpt.com/' },
+  ],
   // Set while we own the Windows proxy setting, so a crash can be cleaned up.
   proxyOwned: false,
 };

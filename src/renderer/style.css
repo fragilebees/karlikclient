@@ -187,6 +187,27 @@ textarea { resize: vertical; min-height: 92px; font-family: "Cascadia Mono", Con
 .banner.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: color-mix(in srgb, var(--warn) 75%, var(--text)); }
 .banner .grow { user-select: text; word-break: break-word; }
 
+/* ---------- site availability ---------- */
+.checks { margin-top: 20px; }
+.checks-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.checks-head h2 { margin-bottom: 2px; }
+.chk-list { display: flex; flex-direction: column; }
+.chk-row { display: flex; align-items: center; gap: 12px; padding: 9px 4px; border-top: 1px solid var(--line); }
+.chk-row:first-child { border-top: 0; }
+.chk-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ring-off); flex: none; }
+.chk-dot.good { background: var(--ok); box-shadow: 0 0 8px color-mix(in srgb, var(--ok) 60%, transparent); }
+.chk-dot.mid { background: var(--warn); }
+.chk-dot.bad { background: var(--bad); }
+.chk-dot.checking { background: var(--accent); animation: blink 1s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .3; } }
+.chk-host { flex: 1; min-width: 0; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chk-status { display: flex; gap: 10px; align-items: center; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chk-text.good { color: var(--ok); } .chk-text.mid { color: var(--warn); } .chk-text.bad { color: var(--bad); }
+.chk-via { color: var(--faint); font-size: 11.5px; }
+.chk-row .icon-btn { padding: 5px; }
+.chk-row .icon-btn svg { width: 15px; height: 15px; }
+.chk-add { display: flex; gap: 10px; margin-top: 12px; }
+
 /* ---------- servers ---------- */
 .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 18px; flex-wrap: wrap; }
 .search { position: relative; flex: 1; min-width: 180px; }

@@ -6,6 +6,8 @@ let S = null;          // app state from main
 let ST = { phase: 'off' }; // connection status
 let TR = { up: 0, down: 0, totalUp: 0, totalDown: 0 };
 let LOGS = [];
+let CHECKS = {}; // site check results by id
+let chkDraft = ''; // text typed into the "add site" field (survives re-renders)
 let page = 'home';
 let query = '';
 const pinging = new Set();
@@ -37,6 +39,7 @@ const ICON = {
   down: '<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
   alert: '<svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
   servers: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
 
 // ------------------------------------------------------------ formatting
@@ -277,12 +280,14 @@ function groupMenu(anchor, id) {
 // ------------------------------------------------------------ rule-set picker
 let CATALOG = null; // ['geosite-youtube', 'geoip-ru', ...]
 const POPULAR = [
-  'geosite-youtube', 'geosite-telegram', 'geosite-instagram', 'geosite-facebook', 'geosite-twitter', 'geosite-discord',
-  'geosite-openai', 'geosite-anthropic', 'geosite-google', 'geosite-netflix', 'geosite-spotify', 'geosite-tiktok',
-  'geosite-linkedin', 'geosite-github', 'geosite-microsoft', 'geosite-apple', 'geosite-whatsapp', 'geosite-notion',
-  'geosite-category-ads-all', 'geosite-category-ru', 'geoip-ru', 'geoip-us', 'geoip-nl', 'geoip-de',
+  'geosite-blocked@ru', 'geoip-blocked@ru',
+  'geosite-youtube', 'geosite-telegram', 'geoip-telegram', 'geosite-discord', 'acl-Discord',
+  'geosite-instagram', 'geosite-facebook', 'geoip-facebook', 'geosite-twitter', 'geoip-twitter', 'geosite-whatsapp',
+  'geosite-openai', 'geoip-openai', 'geosite-anthropic', 'geosite-google', 'geoip-google', 'geosite-netflix', 'geoip-netflix',
+  'geosite-spotify', 'geosite-tiktok', 'geosite-linkedin', 'geosite-github', 'geosite-microsoft', 'geosite-apple', 'geosite-notion',
+  'geosite-category-ru', 'geoip-ru',
 ];
-const setLabel = (n) => n.replace(/^geosite-/, 'geosite:').replace(/^geoip-/, 'geoip:');
+const setLabel = (n) => n.replace(/^(geosite|geoip|acl)-/, '$1:');
 
 async function openPicker(setKey) {
   const titles = { proxy: t('routing.vpnList'), direct: t('routing.directList') };
@@ -305,14 +310,14 @@ async function openPicker(setKey) {
     const list = $('#pick-list');
     $('#pick-count').textContent = t('picker.count', { n: selected.size });
     if (!CATALOG) return;
-    const query = q.value.trim().toLowerCase().replace(/^(geosite|geoip)[:-]/, '');
+    const query = q.value.trim().toLowerCase().replace(/^(geosite|geoip|acl)[:-]/, '');
     let names;
     if (!query) {
       const pop = POPULAR.filter((n) => CATALOG.includes(n));
       names = [...selected, ...pop.filter((n) => !selected.has(n))];
       $('#pick-info').textContent = t('picker.popular');
     } else {
-      const bare = (n) => n.replace(/^(geosite|geoip)-/, '');
+      const bare = (n) => n.replace(/^(geosite|geoip|acl)-/, '').toLowerCase();
       const hits = CATALOG.filter((n) => bare(n).includes(query));
       hits.sort((a, b) => (bare(a).startsWith(query) ? 0 : 1) - (bare(b).startsWith(query) ? 0 : 1) || a.length - b.length || a.localeCompare(b));
       names = hits.slice(0, 150);
@@ -420,7 +425,48 @@ function renderHome() {
         ${ST.phase === 'on' ? `<div class="side-block"><button class="btn" id="delay" style="width:100%;justify-content:center">${ICON.bolt}${t('home.realDelay')}</button></div>` : ''}
       </section>
     </aside>
-  </div>`;
+  </div>
+  ${renderChecks()}`;
+}
+
+// ------------------------------------------------------------ site availability panel
+function checkHost(url) {
+  try { const u = new URL(url); return u.host + (u.pathname !== '/' ? u.pathname : ''); } catch { return url; }
+}
+
+function checkStatusHtml(r) {
+  if (!r) return `<span class="chk-text muted">${t('check.never')}</span>`;
+  if (r.state === 'checking') return `<span class="chk-text muted">${t('check.checking')}</span>`;
+  const via = r.via === 'vpn' ? t('check.viaVpn') : t('check.viaDirect');
+  if (r.state === 'fail') return `<span class="chk-text bad">${esc(t('check.fail'))}: ${esc(t(`check.err.${r.error}`) === `check.err.${r.error}` ? r.error : t(`check.err.${r.error}`))}</span><span class="chk-via">${via}</span>`;
+  const cls = r.state === 'ok' ? 'good' : 'mid';
+  return `<span class="chk-text ${cls}">${esc(t(r.state === 'ok' ? 'check.ok' : 'check.httpError'))} · ${r.code} · ${r.ms} ${t('ms')}</span><span class="chk-via">${via}</span>`;
+}
+
+function renderChecks() {
+  const list = S.checks || [];
+  const busy = list.some((c) => CHECKS[c.id] && CHECKS[c.id].state === 'checking');
+  return `<section class="card checks">
+    <div class="checks-head">
+      <div><h2>${t('check.title')}</h2><div class="muted small">${ST.phase === 'on' ? t('check.subVpn') : t('check.subDirect')}</div></div>
+      ${list.length ? `<button class="btn" id="chk-all" ${busy ? 'disabled' : ''}>${ICON.refresh}${t('check.runAll')}</button>` : ''}
+    </div>
+    <div class="chk-list">${list.map((c) => {
+    const r = CHECKS[c.id];
+    const dot = !r ? '' : r.state === 'checking' ? 'checking' : r.state === 'ok' ? 'good' : r.state === 'warn' ? 'mid' : 'bad';
+    return `<div class="chk-row" data-chkrow="${c.id}">
+        <span class="chk-dot ${dot}"></span>
+        <span class="chk-host" title="${esc(c.url)}">${esc(checkHost(c.url))}</span>
+        <span class="chk-status" data-chkstatus="${c.id}">${checkStatusHtml(r)}</span>
+        <button class="icon-btn" data-chkrun="${c.id}" title="${esc(t('check.recheck'))}">${ICON.refresh}</button>
+        <button class="icon-btn" data-chkdel="${c.id}" title="${esc(t('check.remove'))}">${ICON.x}</button>
+      </div>`;
+  }).join('') || `<div class="muted small" style="padding:10px 2px">${t('check.empty')}</div>`}</div>
+    <form class="chk-add" id="chk-form">
+      <input class="input" id="chk-input" placeholder="${esc(t('check.placeholder'))}" spellcheck="false" autocomplete="off">
+      <button class="btn" type="submit">${ICON.plus}${t('check.add')}</button>
+    </form>
+  </section>`;
 }
 
 function renderServers() {
@@ -591,6 +637,11 @@ function render() {
   el.innerHTML = pages[page]();
   el.scrollTop = scroll;
   if (focused === 'search') { const s = $('#search'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
+  const chk = $('#chk-input');
+  if (chk) {
+    chk.value = chkDraft;
+    if (focused === 'chk-input') { chk.focus(); chk.setSelectionRange(chk.value.length, chk.value.length); }
+  }
   if (page === 'logs') { const l = $('#log'); l.scrollTop = l.scrollHeight; }
   renderSidebar();
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.page === page));
@@ -618,6 +669,9 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (d.preset) return call('setRouting', { preset: d.preset });
+  if (el.id === 'chk-all') { el.disabled = true; return call('runChecks'); }
+  if (d.chkrun) return call('runChecks', [d.chkrun]);
+  if (d.chkdel) { delete CHECKS[d.chkdel]; return call('removeCheck', d.chkdel); }
   if (d.pick) return openPicker(d.pick);
   if (d.unpick) {
     const sets = { proxy: [], direct: [], ...(S.routing.sets || {}) };
@@ -659,6 +713,22 @@ document.addEventListener('click', async (e) => {
 
 document.addEventListener('input', (e) => {
   if (e.target.id === 'search') { query = e.target.value; render(); }
+  if (e.target.id === 'chk-input') chkDraft = e.target.value;
+});
+
+document.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'chk-form') return;
+  e.preventDefault();
+  const value = chkDraft.trim();
+  if (!value) return;
+  const r = await call('addCheck', value);
+  if (r.ok) {
+    chkDraft = '';
+    const input = $('#chk-input');
+    if (input) input.value = '';
+  } else {
+    toast(tm(r.error), 'err');
+  }
 });
 
 document.addEventListener('change', async (e) => {
@@ -725,6 +795,18 @@ vpn.on('log', (entry) => {
     if (atBottom) l.scrollTop = l.scrollHeight;
   }
 });
+vpn.on('check', ({ id, result }) => {
+  CHECKS[id] = result;
+  if (page !== 'home') return;
+  const row = document.querySelector(`[data-chkrow="${id}"]`);
+  if (!row) return;
+  const dot = result.state === 'checking' ? 'checking' : result.state === 'ok' ? 'good' : result.state === 'warn' ? 'mid' : 'bad';
+  row.querySelector('.chk-dot').className = `chk-dot ${dot}`;
+  row.querySelector('.chk-status').innerHTML = checkStatusHtml(result);
+  const all = $('#chk-all');
+  if (all) all.disabled = (S.checks || []).some((c) => CHECKS[c.id] && CHECKS[c.id].state === 'checking');
+});
+
 vpn.on('ping', ({ id, ping }) => {
   pinging.delete(id);
   const srv = S && S.servers.find((x) => x.id === id);
@@ -741,6 +823,6 @@ setInterval(() => {
 }, 1000);
 
 vpn.getState().then((r) => {
-  S = r.state; ST = r.status; TR = r.traffic; LOGS = r.logs;
+  S = r.state; ST = r.status; TR = r.traffic; LOGS = r.logs; CHECKS = r.checks || {};
   render();
 });

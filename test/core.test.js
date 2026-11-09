@@ -79,7 +79,7 @@ test('"only list" mode sends just listed sites and apps through the VPN', () => 
   assert.strictEqual(cfg.route.final, 'direct');
   assert.strictEqual(cfg.dns.final, 'dns-local');
   assert.ok(cfg.route.rules.some((r) => r.outbound === 'proxy' && r.domain_suffix && r.domain_suffix.includes('youtube.com')));
-  assert.ok(cfg.route.rules.some((r) => r.outbound === 'proxy' && r.process_name && r.process_name.includes('telegram.exe')));
+  assert.ok(cfg.route.rules.some((r) => r.outbound === 'proxy' && r.process_path_regex && r.process_path_regex.some((p) => p.includes('telegram\\.exe'))));
   assert.ok(!JSON.stringify(cfg.route.rules).includes('ignored.com'));
   assert.ok(cfg.dns.rules.some((r) => r.server === 'dns-remote' && r.domain_suffix.includes('youtube.com')));
 });
@@ -114,8 +114,6 @@ test('"everything via VPN" uses only the exceptions; bad names are ignored', () 
   assert.ok(cfg.route.rules.some((r) => r.outbound === 'direct' && r.domain_suffix && r.domain_suffix.includes('mybank.com')));
   // only geosite sets go to DNS rules
   assert.ok(cfg.dns.rules.some((r) => r.server === 'dns-local' && r.rule_set && r.rule_set.includes('geosite-yandex') && !r.rule_set.includes('geoip-kz')));
-  assert.match(ruleSetUrl('geoip-us'), /sing-geoip\/rule-set\/geoip-us\.srs$/);
-  assert.match(ruleSetUrl('geosite-youtube@ads'), /sing-geosite\/rule-set\/geosite-youtube%40ads\.srs$/);
   assert.throws(() => ruleSetUrl('geosite-../x'));
 });
 
@@ -140,4 +138,45 @@ test('local networks always go direct', () => {
     assert.ok(lan >= 0 && (firstOther < 0 || lan < firstOther), preset);
     assert.ok(cfg.route.rules.some((r) => r.ip_is_private === true && r.outbound === 'direct'));
   }
+});
+
+test('apps are matched by file name in any case; nothing is added automatically', () => {
+  const servers = [{ ...parseVless(REALITY).server, group: 'g' }];
+  const routing = { preset: 'direct', proxyProcesses: 'telegram\nC:\\Apps\\obs64.exe', sets: { proxy: ['geosite-discord'] } };
+  const cfg = buildConfig({ servers, selected: { kind: 'server', id: servers[0].id }, settings: { mode: 'tun' }, routing },
+    { apiPort: 1, apiSecret: 's', ruleSetPaths: { 'geosite-discord': 'a' } });
+  const appRule = cfg.route.rules.find((r) => r.process_path_regex && r.outbound === 'proxy');
+  const res = appRule.process_path_regex.map((p) => new RegExp(p.replace('(?i)', ''), 'i'));
+  const hit = (path) => res.some((re) => re.test(path));
+  assert.ok(hit('C:\\Users\\u\\AppData\\Roaming\\Telegram Desktop\\Telegram.exe'));
+  assert.ok(hit('D:\\OBS\\bin\\obs64.exe'));
+  assert.ok(!hit('C:\\x\\myTelegram.exe') && !hit('C:\\x\\Discord.exe'), 'only the apps the user listed');
+  assert.ok(!cfg.route.rules.some((r) => r.ip_cidr && r.ip_cidr.includes('149.154.160.0/20')), 'no hidden IP ranges');
+  assert.strictEqual(cfg.route.find_process, true);
+});
+
+test('rule sets come from the Karing database (geosite, geoip, acl)', () => {
+  const { ruleSetUrl, isRuleSetName } = require('../src/main/config');
+  const base = 'https://raw.githubusercontent.com/KaringX/karing-ruleset/sing/';
+  assert.strictEqual(ruleSetUrl('geosite-telegram'), `${base}geo/geosite/telegram.srs`);
+  assert.strictEqual(ruleSetUrl('geoip-telegram'), `${base}geo/geoip/telegram.srs`);
+  assert.strictEqual(ruleSetUrl('acl-Telegram'), `${base}ACL4SSR/Telegram.srs`);
+  assert.strictEqual(ruleSetUrl('geosite-blocked@ru'), `${base}geo/geosite/blocked%40ru.srs`);
+  assert.ok(!isRuleSetName('acl-../x') && !isRuleSetName('other-x') && !isRuleSetName('geosite-a/b'));
+});
+
+test('site check: addresses are normalized and network errors classified', () => {
+  const { normalizeCheckUrl, checkErrorCode } = require('../src/main/net-utils');
+  assert.strictEqual(normalizeCheckUrl('youtube.com'), 'https://youtube.com/');
+  assert.strictEqual(normalizeCheckUrl(' http://Example.com/a?b=1 '), 'http://example.com/a?b=1');
+  assert.strictEqual(normalizeCheckUrl('just words'), null);
+  assert.strictEqual(normalizeCheckUrl('nodots'), null);
+  assert.strictEqual(normalizeCheckUrl(''), null);
+  const err = (code) => new Error(`net::${code}`);
+  assert.strictEqual(checkErrorCode(err('ERR_CONNECTION_RESET')), 'reset');
+  assert.strictEqual(checkErrorCode(err('ERR_NAME_NOT_RESOLVED')), 'dns');
+  assert.strictEqual(checkErrorCode(err('ERR_CERT_AUTHORITY_INVALID')), 'tls');
+  assert.strictEqual(checkErrorCode(err('ERR_PROXY_CONNECTION_FAILED')), 'proxy');
+  assert.strictEqual(checkErrorCode(Object.assign(new Error('aborted'), { name: 'AbortError' })), 'timeout');
+  assert.strictEqual(checkErrorCode(err('ERR_BLOCKED_BY_CLIENT')), 'ERR_BLOCKED_BY_CLIENT');
 });
