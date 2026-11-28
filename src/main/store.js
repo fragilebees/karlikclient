@@ -3,6 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { annotateCountries } = require('./server-metadata');
 
 const DEFAULT_STATE = {
   servers: [],
@@ -63,6 +64,7 @@ class Store {
       delete this.state.routing.blockDomains;
       if (this.state.routing.sets) delete this.state.routing.sets.block;
     } catch { /* first run or broken file */ }
+    annotateCountries(this.state.servers);
     this._timer = null;
   }
 

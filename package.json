@@ -7,8 +7,9 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/core.test.js",
+    "test": "node --test test/*.test.js",
     "fetch-core": "node scripts/fetch-core.js",
+    "fetch-xray": "node scripts/fetch-xray.js",
     "dist": "electron-builder --win portable nsis"
   },
   "build": {

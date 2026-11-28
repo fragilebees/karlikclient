@@ -82,7 +82,7 @@ function decodeSubscription(body) {
   if (/^[A-Za-z0-9+/=_-]+$/.test(compact)) {
     try {
       const decoded = Buffer.from(compact.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
-      if (/:\/\//.test(decoded)) return decoded;
+      if (/:\/\//.test(decoded) || /^[\[{]/.test(decoded.trim())) return decoded;
     } catch { /* not base64 */ }
   }
   return trimmed;

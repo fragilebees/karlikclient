@@ -3,6 +3,7 @@
 
 const net = require('net');
 const { toOutbound } = require('./vless');
+const { selectedServers } = require('./xray-config');
 
 // Rule sets come from KaringX/karing-ruleset (the lists Karing uses), branch
 // `sing`: geosite-<x> (domains of a service), geoip-<x> (IP ranges of a
@@ -97,22 +98,22 @@ function listRule(text, extra) {
  */
 function buildConfig(state, opts) {
   const { settings, routing } = state;
-  const usable = state.servers.filter((s) => !s.unsupported);
   const sel = state.selected || {};
 
   // ----- outbounds -----
   const outbounds = [];
-  let proxyMembers = [];
-  if (sel.kind === 'auto') {
-    proxyMembers = usable.filter((s) => sel.group === 'all' || s.group === sel.group);
-  } else {
-    const one = usable.find((s) => s.id === sel.id);
-    if (one) proxyMembers = [one];
-  }
+  const proxyMembers = selectedServers(state);
   if (!proxyMembers.length) throw new Error('err.noServer');
+  const outbound = (s, tag) => {
+    if (s.engine !== 'xray') return toOutbound(s, tag);
+    const endpoint = opts.xrayEndpoints?.[s.id];
+    if (!endpoint) throw new Error('err.xrayBridge');
+    return { type: 'socks', tag, server: '127.0.0.1', server_port: endpoint.port,
+      version: '5', username: endpoint.username, password: endpoint.password };
+  };
 
   if (sel.kind === 'auto' && proxyMembers.length > 1) {
-    proxyMembers.forEach((s, i) => outbounds.push(toOutbound(s, `srv-${i}`)));
+    proxyMembers.forEach((s, i) => outbounds.push(outbound(s, `srv-${i}`)));
     outbounds.unshift({
       type: 'urltest',
       tag: 'proxy',
@@ -122,7 +123,7 @@ function buildConfig(state, opts) {
       tolerance: 80,
     });
   } else {
-    outbounds.push(toOutbound(proxyMembers[0], 'proxy'));
+    outbounds.push(outbound(proxyMembers[0], 'proxy'));
   }
   outbounds.push({ type: 'direct', tag: 'direct' });
 
@@ -141,7 +142,7 @@ function buildConfig(state, opts) {
     { ip_cidr: PRIVATE_V4.concat(PRIVATE_V6), outbound: 'direct' },
   ];
   // Never loop the core's own traffic back into the tunnel.
-  if (settings.mode === 'tun') rules.push({ process_name: ['sing-box.exe'], outbound: 'direct' });
+  if (settings.mode === 'tun') rules.push({ process_name: ['sing-box.exe', 'xray.exe'], outbound: 'direct' });
 
   const picked = activeSets(routing);
   const pickedHave = (k) => picked[k].filter(have);

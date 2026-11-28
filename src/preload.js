@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const methods = [
-  'getState', 'connect', 'disconnect', 'toggle', 'importText', 'importClipboard', 'scanScreen', 'scanFile',
+  'getState', 'connect', 'disconnect', 'toggle', 'importText', 'importClipboard', 'importFile', 'scanScreen', 'scanFile',
   'select', 'removeServer', 'renameServer', 'copyLink', 'addSubscription', 'updateSubscription',
   'updateAllSubscriptions', 'editSubscription', 'removeSubscription', 'ping', 'realDelay', 'setSettings',
   'setRouting', 'ruleCatalog', 'addCheck', 'removeCheck', 'runChecks', 'restartAsAdmin', 'clearLogs', 'openDataDir', 'minimize', 'close',

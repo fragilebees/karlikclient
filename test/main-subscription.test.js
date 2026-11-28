@@ -1,0 +1,107 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { createRequire } = require('module');
+const { EventEmitter } = require('events');
+const { profile } = require('./fixtures/xray');
+const { DEFAULT_STATE } = require('../src/main/store');
+const { parseSubscription } = require('../src/main/subscription');
+
+function harness() {
+  const filename = path.resolve('src/main/main.js');
+  const realRequire = createRequire(filename);
+  const state = structuredClone(DEFAULT_STATE);
+  const calls = [];
+  const overrides = {};
+  class FakeCore extends EventEmitter {
+    constructor() { super(); this.running = false; this.logs = []; this.apiSecret = 'test'; }
+    async start() { calls.push('sing:start'); this.running = true; }
+    async stop() { calls.push('sing:stop'); this.running = false; }
+    log() {}
+  }
+  class FakeXray extends FakeCore {
+    async start(servers) {
+      calls.push('xray:start');
+      if (overrides.xrayStart) await overrides.xrayStart();
+      this.running = true;
+      return Object.fromEntries(servers.map((s, i) => [s.id, { port: 30000 + i, username: 'test', password: 'test' }]));
+    }
+    async stop() { calls.push('xray:stop'); this.running = false; }
+  }
+  const stubs = {
+    electron: {
+      app: { requestSingleInstanceLock: () => true, getAppPath: () => path.resolve('.'), getPath: () => path.resolve('core'),
+        getVersion: () => 'test', on() {}, whenReady: () => new Promise(() => {}) },
+      ipcMain: { handle() {} }, clipboard: { writeText() {} },
+    },
+    fs: { ...fs, existsSync: () => true },
+    net: { createServer: () => ({ listen(port, host, cb) { cb(); }, address: () => ({ port: 29999 }), close(cb) { cb(); }, on() {} }) },
+    './store': { Store: class { get() { return state; } save() {} update(fn) { fn(state); } } },
+    './core': { Core: FakeCore }, './xray-core': { XrayCore: FakeXray },
+    './net-utils': { ...realRequire('./net-utils'),
+      ensureRuleSets: async () => ({ paths: {}, missing: [] }),
+      fetchSubscription: async () => ({ ...parseSubscription(JSON.stringify(profile())), title: 'Example', usage: null }),
+    },
+    './system': { setSystemProxy: async enabled => calls.push('proxy:' + enabled) },
+  };
+  const context = vm.createContext({ require: name => stubs[name] || realRequire(name), process,
+    setTimeout, clearTimeout, setInterval, clearInterval, Buffer, console, URL, structuredClone });
+  vm.runInContext(fs.readFileSync(filename, 'utf8') + '\nthis.api = { handlers, publicState, core, xrayCore };', context, { filename });
+  return { ...context.api, state, calls, overrides };
+}
+
+test('subscription refresh preserves selected IDs and hides all raw credentials from renderer', async () => {
+  const app = harness();
+  const added = await app.handlers.addSubscription('https://example.com/sub', 'Test');
+  assert.equal(added.ok, true);
+  assert.equal(app.state.servers.length, 4);
+  const ids = app.state.servers.map(s => s.id);
+  const selected = app.state.selected.id;
+  assert.equal((await app.handlers.updateSubscription(added.id)).ok, true);
+  assert.deepEqual(app.state.servers.map(s => s.id), ids);
+  assert.equal(app.state.selected.id, selected);
+  const publicServers = JSON.stringify(app.publicState().servers);
+  for (const secret of ['test-password', '11111111-2222-3333-4444-555555555555', 'hysteriaSettings', 'realitySettings']) assert(!publicServers.includes(secret));
+});
+
+test('manual JSON import deduplicates by connection settings, including renamed profiles', () => {
+  const app = harness();
+  assert.equal(app.handlers.importText(JSON.stringify(profile())).added, 4);
+  const renamed = profile(); renamed.remarks = 'Different name';
+  assert.equal(app.handlers.importText(JSON.stringify(renamed)).added, 0);
+});
+
+test('disconnect during Xray startup prevents sing-box and system proxy from starting', async () => {
+  const app = harness();
+  app.handlers.importText(JSON.stringify(profile()));
+  let release;
+  let entered;
+  const started = new Promise(resolve => { entered = resolve; });
+  app.overrides.xrayStart = () => new Promise(resolve => { release = resolve; entered(); });
+  const connecting = app.handlers.connect();
+  await started;
+  const disconnecting = app.handlers.disconnect();
+  release();
+  const result = await connecting;
+  await disconnecting;
+  assert.equal(result.canceled, true);
+  assert(!app.calls.includes('sing:start'));
+  assert(!app.calls.includes('proxy:true'));
+  assert.equal(app.core.running, false);
+  assert.equal(app.xrayCore.running, false);
+});
+
+test('Xray starts before sing-box; normal disconnect stops both cores', async () => {
+  const app = harness();
+  app.handlers.importText(JSON.stringify(profile()));
+  assert.equal((await app.handlers.connect()).ok, true);
+  assert(app.calls.indexOf('xray:start') < app.calls.indexOf('sing:start'));
+  assert(app.calls.indexOf('sing:start') < app.calls.indexOf('proxy:true'));
+  await app.handlers.disconnect();
+  assert.equal(app.state.proxyOwned, false);
+  assert.equal(app.core.running, false);
+  assert.equal(app.xrayCore.running, false);
+});

@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const net = require('net');
 const { ruleSetUrl, isRuleSetName } = require('./config');
-const { extractLinks, decodeSubscription, parseVless } = require('./vless');
+const { parseSubscription } = require('./subscription');
 
 const RULESET_MAX_AGE = 7 * 24 * 3600 * 1000;
 
@@ -125,12 +125,8 @@ async function fetchSubscription(url) {
   const res = await fetchWithTimeout(url, { headers: { 'User-Agent': 'v2rayN/7.0 LumenVPN' } });
   if (!res.ok) throw new Error(t('err.subHttp', { code: res.status }));
   const body = await res.text();
-  const text = decodeSubscription(body);
-  const servers = [];
-  for (const link of extractLinks(text)) {
-    const r = parseVless(link);
-    if (r.ok) servers.push(r.server);
-  }
+  const { servers, errors } = parseSubscription(body);
+  if (!servers.length && errors.includes('err.subJson')) throw new Error(t('err.subJson'));
   let title = '';
   const h = res.headers.get('profile-title');
   if (h) {

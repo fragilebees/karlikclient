@@ -12,14 +12,16 @@
     id: 's' + i, name, host, port: 443, security, type, flow, ping, group,
     unsupported: type === 'xhttp' ? 'Транспорт «xhttp» не поддерживается ядром sing-box' : undefined,
   }));
+  servers.forEach((server, i) => { server.country = ['NL', 'DE', 'FI', 'US', 'JP', 'ZZ'][i]; server.protocol = 'vless'; });
+  servers.push({ ...servers[1], id: 's6', name: 'proxy-paid-2', host: 'de2.example.net', ping: 42 });
   const state = {
     servers,
     subscriptions: [{ id: 'sub-1', name: 'Мой провайдер', url: 'https://example.net/sub', updatedAt: Date.now() - 2 * 3600e3,
       usage: { upload: 3e9, download: 41e9, total: 100e9, expire: Date.now() / 1000 + 20 * 86400 } }],
-    selected: { kind: 'server', id: 's0' },
+    selected: params.has('auto') ? { kind: 'auto', group: 'sub-1' } : { kind: 'server', id: 's0' },
     settings: { mode: 'proxy', mixedPort: 2080, dnsServer: '1.1.1.1', ipv6: false, tunStack: 'mixed', logLevel: 'warn', autoConnect: true, launchAtLogin: false, closeToTray: true, subUpdateHours: 12 },
     routing: { preset: params.get('preset') || 'global', ruDirect: true, proxyProcesses: 'telegram.exe', sets: { proxy: ['geosite-youtube', 'geosite-openai'], direct: ['geosite-yandex'] }, blockAds: true, directDomains: 'sberbank.ru\n192.168.0.0/16', proxyDomains: 'youtube.com', directProcesses: 'steam.exe' },
-    isAdmin: false, version: '0.1.0', coreVersion: '1.14.4', lang: params.get('lang') || 'ru',
+    isAdmin: false, version: '0.1.0', coreVersion: '1.14.4', xrayVersion: '26.11.9', lang: params.get('lang') || 'ru',
     checks: [
       { id: 'c1', url: 'https://www.youtube.com/' }, { id: 'c2', url: 'https://telegram.org/' },
       { id: 'c3', url: 'https://chatgpt.com/' }, { id: 'c4', url: 'https://www.instagram.com/' },
@@ -30,6 +32,7 @@
     c3: { state: 'warn', code: 403, ms: 391, via: 'vpn' }, c4: { state: 'fail', error: 'reset', via: 'vpn' },
   };
   let status = { phase: params.get('phase') || 'on', since: Date.now() - 754e3, error: 'Ядро остановилось: connection refused', warnings: [] };
+  status.activeServers = [servers[0]];
   const listeners = {};
   const emit = (c, d) => (listeners[c] || []).forEach((f) => f(d));
   const ok = () => Promise.resolve({ ok: true });

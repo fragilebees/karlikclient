@@ -228,6 +228,29 @@ textarea { resize: vertical; min-height: 92px; font-family: "Cascadia Mono", Con
 .usage i { display: block; height: 100%; background: var(--accent); }
 
 .server-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.country-filters { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 24px; }
+.country-filters .chip-btn { padding: 7px 12px; }
+.country-filters .chip-btn span { opacity: .65; font-variant-numeric: tabular-nums; }
+.country-section { margin: 14px 0 22px; }
+.country-section > summary { display: flex; align-items: center; gap: 12px; padding: 10px 0; cursor: pointer; list-style: none; }
+.country-section > summary::-webkit-details-marker { display: none; }
+.country-heading { font-weight: 650; font-size: 16px; }
+.country-heading small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 2px; }
+.country-chevron { margin-left: auto; color: var(--muted); }
+.country-chevron svg { width: 17px; height: 17px; transition: transform .15s; }
+.country-section[open] > summary .country-chevron svg { transform: rotate(90deg); }
+.country-badge { width: 38px; height: 38px; flex: 0 0 38px; display: inline-flex; align-items: center; justify-content: center; border-radius: 11px; font-size: 13px; font-weight: 750; letter-spacing: .04em; color: hsl(var(--country-hue) 50% 34%); background: hsl(var(--country-hue) 55% 92%); border: 1px solid hsl(var(--country-hue) 45% 84%); }
+.country-badge.multi { font-size: 10px; }
+.country-caption { color: var(--muted); font-size: 12px; margin: 2px 0; }
+.country-section .server-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.country-section .srv { padding-left: 11px; }
+.active-exit { width: 100%; max-width: 400px; margin: 16px auto 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); text-align: left; }
+.active-exit .lbl { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+.active-exit-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.active-exit-row > div { min-width: 0; }
+.active-exit-name { margin-top: 3px; overflow-wrap: anywhere; }
+.active-exit .meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; margin-top: 3px; }
+.active-exit.pending { text-align: center; color: var(--muted); font-size: 12px; border: 0; background: transparent; }
 .srv {
   position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 12px 12px 14px;
   cursor: pointer; display: flex; gap: 10px; align-items: center; transition: border-color .15s, background .15s;

@@ -11,8 +11,12 @@ const jsQR = require('jsqr');
 
 const { Store } = require('./store');
 const { Core } = require('./core');
+const { XrayCore } = require('./xray-core');
+const { selectedServers } = require('./xray-config');
+const { resolveActiveServers } = require('./active-server');
+const { annotateCountries } = require('./server-metadata');
 const { buildConfig, neededRuleSets } = require('./config');
-const { parseVless, extractLinks } = require('./vless');
+const { parseSubscription } = require('./subscription');
 const netUtils = require('./net-utils');
 const system = require('./system');
 const lang = require('./lang');
@@ -29,9 +33,11 @@ const DATA = app.getPath('userData');
 const CORE_BIN = app.isPackaged
   ? path.join(process.resourcesPath, 'core', 'sing-box.exe')
   : path.join(ROOT, 'core', 'sing-box.exe');
+const XRAY_BIN = path.join(path.dirname(CORE_BIN), 'xray.exe');
 
 const store = new Store(DATA);
 const core = new Core({ binary: CORE_BIN, workDir: path.join(DATA, 'core') });
+const xrayCore = new XrayCore({ binary: XRAY_BIN, workDir: path.join(DATA, 'core', 'xray') });
 
 let win = null;
 let tray = null;
@@ -39,6 +45,12 @@ let quitting = false;
 let admin = false;
 let status = { phase: 'off', error: '', since: 0, mode: 'proxy', serverName: '', warnings: [] };
 let traffic = { up: 0, down: 0, totalUp: 0, totalDown: 0 };
+let connectionTask = null;
+let connectionGeneration = 0;
+let activeMembers = [];
+let activeAutomatic = false;
+let activeTimer = null;
+let activePoll = false;
 
 // ---------------------------------------------------------------- helpers
 
@@ -49,7 +61,7 @@ function send(channel, payload) {
 function publicState() {
   const s = store.get();
   return {
-    servers: s.servers.map(({ link, uuid, ...rest }) => rest),
+    servers: s.servers.map(({ link, uuid, xray, ...rest }) => rest),
     subscriptions: s.subscriptions,
     selected: s.selected,
     settings: s.settings,
@@ -58,15 +70,17 @@ function publicState() {
     isAdmin: admin,
     version: app.getVersion(),
     coreVersion,
+    xrayVersion,
     lang: lang.lang,
   };
 }
 
 let coreVersion = '';
-function readCoreVersion() {
+let xrayVersion = '';
+function readCoreVersion(binary = CORE_BIN, pattern = /sing-box version (\S+)/) {
   return new Promise((resolve) => {
-    require('child_process').execFile(CORE_BIN, ['version'], { windowsHide: true, timeout: 5000 }, (err, stdout) => {
-      const m = /sing-box version (\S+)/.exec(stdout || '');
+    require('child_process').execFile(binary, ['version'], { windowsHide: true, timeout: 5000 }, (err, stdout) => {
+      const m = pattern.exec(stdout || '');
       resolve(err || !m ? '' : m[1]);
     });
   });
@@ -75,9 +89,23 @@ function readCoreVersion() {
 function pushState() { send('state', publicState()); }
 
 function setStatus(patch) {
+  if (patch.phase && patch.phase !== 'on') patch.activeServers = [];
   status = { ...status, ...patch };
   send('status', status);
   updateTray();
+}
+
+async function refreshActiveServer() {
+  if (status.phase !== 'on' || activePoll) return;
+  activePoll = true;
+  const generation = connectionGeneration;
+  try {
+    const activeServers = await resolveActiveServers({ members: activeMembers, automatic: activeAutomatic,
+      core, xrayCore, catalog: store.get().servers });
+    if (status.phase === 'on' && generation === connectionGeneration && JSON.stringify(status.activeServers) !== JSON.stringify(activeServers)) setStatus({ activeServers });
+  } catch {
+    if (status.phase === 'on' && generation === connectionGeneration) setStatus({ activeServers: [] });
+  } finally { activePoll = false; }
 }
 
 function selectionName() {
@@ -106,37 +134,33 @@ function freePort() {
 
 function addServers(list, group) {
   const s = store.get();
-  const existing = new Set(s.servers.map((x) => x.link));
+  const existing = new Set(s.servers.map((x) => x.identity || x.link));
   let added = 0;
   for (const srv of list) {
-    if (existing.has(srv.link)) continue;
+    const key = srv.identity || srv.link;
+    if (existing.has(key)) continue;
     s.servers.push({ ...srv, group });
-    existing.add(srv.link);
+    existing.add(key);
     added++;
   }
   if (!s.selected && s.servers.some((x) => !x.unsupported)) {
     s.selected = { kind: 'server', id: s.servers.find((x) => !x.unsupported).id };
   }
   store.save();
+  annotateCountries(s.servers);
   pushState();
   return added;
 }
 
 function importText(text) {
-  const links = extractLinks(text);
-  const servers = [];
-  const errors = [];
-  for (const l of links) {
-    const r = parseVless(l);
-    if (r.ok) servers.push(r.server); else errors.push(r.error);
-  }
+  const { servers, found, errors } = parseSubscription(text);
   // A single http(s) URL is most likely a subscription.
   const trimmed = String(text || '').trim();
-  if (!links.length && /^https?:\/\/\S+$/i.test(trimmed)) {
+  if (!found && /^https?:\/\/\S+$/i.test(trimmed)) {
     return { subscriptionUrl: trimmed };
   }
   const added = addServers(servers, 'manual');
-  return { added, found: links.length, errors };
+  return { added, found, errors };
 }
 
 function decodeQr(image) {
@@ -153,8 +177,15 @@ function decodeQr(image) {
 
 // ---------------------------------------------------------------- connect
 
-async function connect() {
-  if (status.phase === 'connecting') return { ok: false };
+function connect() {
+  if (connectionTask) return Promise.resolve({ ok: false });
+  const generation = ++connectionGeneration;
+  connectionTask = startConnection(generation).finally(() => { connectionTask = null; });
+  return connectionTask;
+}
+
+async function startConnection(generation) {
+  const checkCanceled = () => { if (generation !== connectionGeneration) throw new Error('connectionCanceled'); };
   const s = store.get();
   if (s.settings.mode === 'tun' && !admin) return { ok: false, needAdmin: true };
   if (!fs.existsSync(CORE_BIN)) {
@@ -164,29 +195,47 @@ async function connect() {
   setStatus({ phase: 'connecting', error: '', warnings: [], mode: s.settings.mode, serverName: selectionName() });
   try {
     await stopCore();
+    checkCanceled();
     const warnings = [];
     const wanted = neededRuleSets(s.routing);
     const { paths, missing } = await netUtils.ensureRuleSets(wanted, path.join(DATA, 'rule-sets'));
+    checkCanceled();
     if (missing.length) warnings.push(t('err.rulesets', { names: missing.join(', ') }));
 
     core.apiPort = await freePort();
-    const config = buildConfig(s, {
+    checkCanceled();
+    activeMembers = structuredClone(selectedServers(s));
+    activeAutomatic = s.selected?.kind === 'auto';
+    const runtimeState = { ...s, servers: activeMembers, selected: structuredClone(s.selected) };
+    const xrayEndpoints = await xrayCore.start(activeMembers, {
+      logLevel: s.settings.logLevel,
+      excludedPorts: [core.apiPort, Number(s.settings.mixedPort) || 2080],
+    });
+    checkCanceled();
+    const config = buildConfig(runtimeState, {
+      xrayEndpoints,
       ruleSetPaths: paths,
       apiPort: core.apiPort,
       apiSecret: core.apiSecret,
       cachePath: path.join(DATA, 'core', 'cache.db'),
     });
     await core.start(config);
+    checkCanceled();
 
     if (s.settings.mode === 'proxy') {
       await system.setSystemProxy(true, s.settings.mixedPort);
       store.update((st) => { st.proxyOwned = true; });
+      checkCanceled();
     }
     traffic = { up: 0, down: 0, totalUp: 0, totalDown: 0 };
     setStatus({ phase: 'on', since: Date.now(), warnings });
+    void refreshActiveServer();
+    activeTimer = setInterval(refreshActiveServer, 3000);
+    activeTimer.unref?.();
     return { ok: true };
   } catch (e) {
     await stopCore();
+    if (generation !== connectionGeneration) return { ok: false, canceled: true };
     const msg = t(e.message); // keys like 'err.noServer' are translated, plain text passes through
     setStatus({ phase: 'error', error: msg });
     return { ok: false, error: msg };
@@ -194,14 +243,20 @@ async function connect() {
 }
 
 async function stopCore() {
+  clearInterval(activeTimer);
+  activeTimer = null;
+  activeMembers = [];
   if (store.get().proxyOwned) {
     try { await system.setSystemProxy(false); } catch (e) { core.log(e.message); }
     store.update((st) => { st.proxyOwned = false; });
   }
   await core.stop();
+  await xrayCore.stop();
 }
 
 async function disconnect() {
+  connectionGeneration++;
+  if (connectionTask) await connectionTask;
   await stopCore();
   setStatus({ phase: 'off', error: '', since: 0 });
   return { ok: true };
@@ -213,10 +268,16 @@ async function reconnectIfOn() {
 }
 
 core.on('crash', async (msg) => {
-  await stopCore();
+  await disconnect();
   setStatus({ phase: 'error', error: t('err.coreCrash', { e: msg }) });
 });
 core.on('log', (entry) => send('log', entry));
+xrayCore.on('log', line => core.log(line));
+xrayCore.on('selection', () => { void refreshActiveServer(); });
+xrayCore.on('crash', async (msg) => {
+  await disconnect();
+  setStatus({ phase: 'error', error: t('err.coreCrash', { e: msg }) });
+});
 core.on('traffic', (t) => {
   traffic.up = t.up; traffic.down = t.down;
   traffic.totalUp += t.up; traffic.totalDown += t.down;
@@ -233,9 +294,9 @@ async function updateSubscription(id) {
     const { servers, title, usage } = await netUtils.fetchSubscription(sub.url);
     if (!servers.length) throw new Error(t('err.subEmpty'));
     const old = s.servers.filter((x) => x.group === id);
-    const byLink = new Map(old.map((x) => [x.link, x]));
+    const byLink = new Map(old.map((x) => [x.identity || x.link, x]));
     const fresh = servers.map((srv) => {
-      const prev = byLink.get(srv.link);
+      const prev = byLink.get(srv.identity || srv.link);
       return { ...srv, id: prev ? prev.id : srv.id, ping: prev ? prev.ping : undefined, group: id };
     });
     s.servers = s.servers.filter((x) => x.group !== id).concat(fresh);
@@ -244,10 +305,11 @@ async function updateSubscription(id) {
     sub.updatedAt = Date.now();
     sub.error = '';
     // Keep the selection valid.
+    const firstUsable = fresh.find(x => !x.unsupported);
     if (s.selected && s.selected.kind === 'server' && !s.servers.some((x) => x.id === s.selected.id)) {
-      s.selected = fresh[0] ? { kind: 'server', id: fresh[0].id } : null;
+      s.selected = firstUsable ? { kind: 'server', id: firstUsable.id } : null;
     }
-    if (!s.selected && fresh[0]) s.selected = { kind: 'server', id: fresh[0].id };
+    if (!s.selected && firstUsable) s.selected = { kind: 'server', id: firstUsable.id };
     store.save();
     pushState();
     return { ok: true, count: fresh.length };
@@ -356,6 +418,16 @@ const handlers = {
   importText: (text) => importText(text),
   importClipboard: () => importText(clipboard.readText()),
 
+  async importFile() {
+    const result = await dialog.showOpenDialog(win, {
+      title: t('add.file'),
+      filters: [{ name: t('add.fileTypes'), extensions: ['json', 'txt'] }],
+      properties: ['openFile'],
+    });
+    if (result.canceled || !result.filePaths[0]) return { canceled: true };
+    return importText(await fs.promises.readFile(result.filePaths[0], 'utf8'));
+  },
+
   async scanScreen() {
     const displays = screen.getAllDisplays();
     const maxW = Math.max(...displays.map((d) => d.size.width * d.scaleFactor));
@@ -455,7 +527,9 @@ const handlers = {
   async ping(group) {
     const list = store.get().servers.filter((x) => group === 'all' || x.group === group);
     await netUtils.pool(list, 16, async (srv) => {
-      srv.ping = srv.unsupported ? -1 : await netUtils.tcpPing(srv.host, srv.port);
+      // QUIC-only Hysteria and balancers have no meaningful single TCP ping.
+      srv.ping = ['hysteria2', 'xray-group'].includes(srv.protocol) ? null
+        : srv.unsupported ? -1 : await netUtils.tcpPing(srv.host, srv.port);
       send('ping', { id: srv.id, ping: srv.ping });
     });
     store.save();
@@ -466,15 +540,8 @@ const handlers = {
   async realDelay() {
     if (status.phase !== 'on') return { ok: false, error: t('err.connectFirst') };
     const ms = await core.delay('proxy');
-    let current = '';
-    const info = await core.proxyInfo('proxy');
-    if (info && info.now) {
-      const idx = Number(String(info.now).replace('srv-', ''));
-      const s = store.get();
-      const sel = s.selected;
-      const members = s.servers.filter((x) => !x.unsupported && (sel.group === 'all' || x.group === sel.group));
-      if (members[idx]) current = members[idx].name;
-    }
+    await refreshActiveServer();
+    const current = (status.activeServers || []).map(s => s.name).join(', ');
     return { ok: ms > 0, delay: ms, current };
   },
 
@@ -604,9 +671,9 @@ app.on('second-instance', showWindow);
 
 app.on('before-quit', (e) => {
   quitting = true;
-  if (core.running || store.get().proxyOwned) {
+  if (connectionTask || core.running || xrayCore.running || store.get().proxyOwned) {
     e.preventDefault();
-    stopCore().finally(() => { store.flush(); app.exit(0); });
+    disconnect().finally(() => { store.flush(); app.exit(0); });
   } else {
     store.flush();
   }
@@ -616,7 +683,7 @@ app.whenReady().then(async () => {
   app.setAppUserModelId('local.lumenvpn');
   netUtils.setFetch((url, opts) => electronNet.fetch(url, opts));
   lang.setLang(store.get().settings.language, app.getLocale());
-  [admin, coreVersion] = await Promise.all([system.isAdmin(), readCoreVersion()]);
+  [admin, coreVersion, xrayVersion] = await Promise.all([system.isAdmin(), readCoreVersion(), readCoreVersion(XRAY_BIN, /Xray (\S+)/)]);
 
   // Clean up after a crash that left the system proxy pointing at us.
   if (store.get().proxyOwned) {

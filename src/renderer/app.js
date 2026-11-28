@@ -1,5 +1,5 @@
 'use strict';
-/* global vpn, I18N */
+/* global vpn, I18N, Countries */
 
 // ------------------------------------------------------------ state
 let S = null;          // app state from main
@@ -10,6 +10,8 @@ let CHECKS = {}; // site check results by id
 let chkDraft = ''; // text typed into the "add site" field (survives re-renders)
 let page = 'home';
 let query = '';
+let countryFilter = 'all';
+const collapsedCountries = new Set();
 const pinging = new Set();
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -91,9 +93,10 @@ function unsupportedText(u) {
   return u; // stored by an older version as plain text
 }
 function serverMeta(s) {
-  const parts = ['VLESS'];
+  if (s.protocol === 'xray-group') return t('servers.balancer', { n: s.memberCount });
+  const parts = [s.protocol === 'hysteria2' ? 'Hysteria 2' : 'VLESS'];
   if (s.security === 'reality') parts.push('Reality'); else if (s.security === 'tls') parts.push('TLS');
-  parts.push(s.type === 'tcp' ? 'TCP' : s.type.toUpperCase());
+  parts.push(s.protocol === 'hysteria2' ? 'QUIC' : s.type === 'tcp' ? 'TCP' : s.type.toUpperCase());
   if (s.flow) parts.push('Vision');
   return parts.join(' · ');
 }
@@ -102,15 +105,35 @@ function groupName(id) {
   const sub = S.subscriptions.find((x) => x.id === id);
   return sub ? sub.name : t('servers.subscription');
 }
+function countryOf(server) { return server.country || Countries.detectCountry(server.name) || 'ZZ'; }
+function countryName(code) { return Countries.countryName(code, lang()); }
+function countryBadge(code) {
+  const short = code === 'MULTI' ? 'AUTO' : code === 'ZZ' ? '?' : code;
+  const hue = [...code].reduce((n, c) => n + c.charCodeAt(0) * 17, 0) % 360;
+  return `<span class="country-badge ${code === 'MULTI' ? 'multi' : ''}" style="--country-hue:${hue}" title="${esc(countryName(code))}">${esc(short)}</span>`;
+}
+function serverLabel(server) {
+  return String(server.name || '').replace(/^[\u{1F1E6}-\u{1F1FF}]{2}\s*/u, '');
+}
+function renderActiveExit(info) {
+  if (!info) return '';
+  const active = ST.phase === 'on' ? ST.activeServers || [] : [];
+  if (!active.length) return info.automatic ? `<div class="active-exit pending">${t(ST.phase === 'on' ? 'home.resolvingServer' : 'home.autoOnConnect')}</div>` : '';
+  const lastConnection = active.some(s => s.lastConnection);
+  return `<div class="active-exit"><div class="lbl">${t(lastConnection ? 'home.lastConnection' : 'home.currentServer')}</div>${active.map(s => `<div class="active-exit-row">${countryBadge(countryOf(s))}<div><strong>${esc(countryName(countryOf(s)))}</strong><div class="active-exit-name">${esc(serverLabel(s))}</div><div class="meta">${esc(s.host)}:${s.port}</div></div></div>`).join('')}${lastConnection ? `<div class="meta">${t('home.balancerHint')}</div>` : ''}</div>`;
+}
 function selectedInfo() {
   const sel = S.selected;
   if (!sel) return null;
   if (sel.kind === 'auto') {
     const n = S.servers.filter((x) => !x.unsupported && (sel.group === 'all' || x.group === sel.group)).length;
-    return { name: sel.group === 'all' ? t('home.autoAll') : t('home.autoGroup', { name: groupName(sel.group) }), meta: t('home.autoMeta', { n }) };
+    return { name: sel.group === 'all' ? t('home.autoAll') : t('home.autoGroup', { name: groupName(sel.group) }), meta: t('home.autoMeta', { n }), automatic: true };
   }
   const srv = S.servers.find((x) => x.id === sel.id);
-  return srv ? { name: srv.name, meta: `${serverMeta(srv)} · ${srv.host}` } : null;
+  if (!srv) return null;
+  const automatic = srv.protocol === 'xray-group';
+  return { name: automatic ? t('home.autoGroup', { name: serverLabel(srv) }) : serverLabel(srv),
+    meta: `${countryName(countryOf(srv))} · ${serverMeta(srv)}`, automatic };
 }
 
 // ------------------------------------------------------------ toast / modal / menu
@@ -198,6 +221,8 @@ async function toggle() {
 }
 
 function reportImport(r) {
+  if (r.canceled) return;
+  if (r.error) { toast(tm(r.error), 'err'); return; }
   if (r.subscriptionUrl) { addSubscriptionDialog(r.subscriptionUrl); return; }
   if (r.added) toast(t('add.added', { n: r.added }), 'ok');
   else if (r.found) toast(t('add.dupes'));
@@ -233,6 +258,7 @@ function addMenu(anchor) {
   menu(anchor, [
     { icon: ICON.clip, label: t('add.clipboard'), run: async () => reportImport(await call('importClipboard')) },
     { icon: ICON.link, label: t('add.manual'), run: pasteLinkDialog },
+    { icon: ICON.down, label: t('add.file'), run: async () => reportImport(await call('importFile')) },
     '-',
     { icon: ICON.qr, label: t('add.qrScreen'), run: scanScreen },
     { icon: ICON.image, label: t('add.qrFile'), run: async () => { const r = await call('scanFile'); if (r.ok) reportImport(r); else if (!r.canceled) toast(tm(r.error), 'err'); } },
@@ -402,6 +428,7 @@ function renderHome() {
     ? `<button class="server-pill" data-go="servers"><div style="min-width:0"><div class="name">${esc(info.name)}</div><div class="meta">${esc(info.meta)}</div></div><span class="chev">${ICON.chev}</span></button>`
     : `<div class="hint" style="margin-top:22px">${t('home.addFirst')}</div>
        <button class="btn primary" style="margin-top:12px" id="home-add">${ICON.plus}${t('home.addServer')}</button>`}
+      ${renderActiveExit(info)}
     </section>
     <aside>
       <section class="card">
@@ -477,18 +504,27 @@ function renderServers() {
       <div class="row">
         <button class="btn primary" data-act="clipboard">${ICON.clip}${t('servers.fromClipboardShort')}</button>
         <button class="btn" data-act="paste">${ICON.link}${t('servers.enterLinkShort')}</button>
+        <button class="btn" data-act="file">${ICON.down}${t('add.file')}</button>
         <button class="btn" data-act="qr">${ICON.qr}${t('servers.qrShort')}</button>
         <button class="btn" data-act="sub">${ICON.rss}${t('servers.subShort')}</button>
       </div></div>`;
   }
   const q = query.trim().toLowerCase();
+  const countryCounts = new Map();
+  for (const server of S.servers) { const code = countryOf(server); countryCounts.set(code, (countryCounts.get(code) || 0) + 1); }
+  if (countryFilter !== 'all' && !countryCounts.has(countryFilter)) countryFilter = 'all';
+  const orderedCountries = [...countryCounts.keys()].sort((a, b) => {
+    const rank = c => c === 'MULTI' ? 0 : c === 'ZZ' ? 2 : 1;
+    return rank(a) - rank(b) || countryName(a).localeCompare(countryName(b), lang());
+  });
   const groups = [{ id: 'manual' }, ...S.subscriptions.map((s) => ({ id: s.id, sub: s }))];
   const sel = S.selected || {};
   const locale = lang() === 'ru' ? 'ru-RU' : 'en-US';
   const html = groups.map(({ id, sub }) => {
-    const list = S.servers.filter((x) => x.group === id && (!q || x.name.toLowerCase().includes(q) || x.host.toLowerCase().includes(q)));
+    const list = S.servers.filter((x) => x.group === id && (countryFilter === 'all' || countryOf(x) === countryFilter) &&
+      (!q || [x.name, x.host, countryOf(x), Countries.countryName(countryOf(x), 'ru'), Countries.countryName(countryOf(x), 'en')].some(v => String(v).toLowerCase().includes(q))));
     if (!sub && !list.length) return '';
-    if (q && !list.length) return '';
+    if ((q || countryFilter !== 'all') && !list.length) return '';
     const autoOn = sel.kind === 'auto' && sel.group === id;
     let info = '';
     if (sub) {
@@ -510,12 +546,19 @@ function renderServers() {
           ${sub ? `<button class="icon-btn" data-subupd="${id}" title="${t('servers.update')}">${ICON.refresh}</button><button class="icon-btn" data-submenu="${id}">${ICON.dots}</button>` : ''}
         </div>
       </div>
-      ${list.length ? `<div class="server-grid">${list.map((s) => `
+      ${list.length ? orderedCountries.map(code => {
+        const members = list.filter(s => countryOf(s) === code);
+        if (!members.length) return '';
+        const key = `${id}:${code}`;
+        return `<details class="country-section" data-country-section="${esc(key)}" ${q || !collapsedCountries.has(key) ? 'open' : ''}>
+          <summary>${countryBadge(code)}<span class="country-heading">${esc(countryName(code))}<small>${t('servers.countryCount', { n: members.length })}</small></span><span class="country-chevron">${ICON.chev}</span></summary>
+          <div class="server-grid">${members.map((s) => `
         <div class="srv ${sel.kind === 'server' && sel.id === s.id ? 'sel' : ''} ${s.unsupported ? 'bad' : ''}" data-srv="${s.id}" title="${esc(unsupportedText(s.unsupported) || s.host)}">
-          <div class="main"><div class="name">${esc(s.name)}</div><div class="meta">${esc(s.unsupported ? unsupportedText(s.unsupported) : serverMeta(s))}</div></div>
+          ${countryBadge(code)}<div class="main"><div class="name">${esc(serverLabel(s))}</div><div class="country-caption">${esc(countryName(code))}</div><div class="meta">${esc(s.unsupported ? unsupportedText(s.unsupported) : serverMeta(s))}</div></div>
           <span class="ping ${pingClass(s.ping)}" data-pingval="${s.id}">${pingText(s)}</span>
           <button class="icon-btn" data-srvmenu="${s.id}">${ICON.dots}</button>
-        </div>`).join('')}</div>` : `<div class="muted small" style="padding:4px 2px">${t('servers.subEmpty')}</div>`}
+        </div>`).join('')}</div></details>`;
+      }).join('') : `<div class="muted small" style="padding:4px 2px">${t('servers.subEmpty')}</div>`}
     </section>`;
   }).join('');
 
@@ -526,6 +569,7 @@ function renderServers() {
     ${S.subscriptions.length ? `<button class="btn" id="upd-all">${ICON.refresh}${t('servers.updateSubs')}</button>` : ''}
     <button class="btn primary" id="add">${ICON.plus}${t('servers.add')}</button>
   </div>
+  <div class="country-filters" aria-label="${t('servers.countries')}"><button class="chip-btn ${countryFilter === 'all' ? 'on' : ''}" data-country-filter="all">${t('servers.allCountries')} <span>${S.servers.length}</span></button>${orderedCountries.map(code => `<button class="chip-btn ${countryFilter === code ? 'on' : ''}" data-country-filter="${code}">${esc(countryName(code))} <span>${countryCounts.get(code)}</span></button>`).join('')}</div>
   ${html || `<div class="muted">${t('servers.nothingFound')}</div>`}`;
 }
 
@@ -579,6 +623,7 @@ function renderSettings() {
   const versions = [
     t('settings.appVersion', { v: S.version }),
     S.coreVersion ? t('settings.core', { v: S.coreVersion }) : t('settings.coreMissing'),
+    S.xrayVersion ? `Xray ${S.xrayVersion}` : t('settings.xrayMissing'),
   ];
   if (S.isAdmin) versions.push(t('settings.admin'));
   return `<h1>${t('settings.title')}</h1><p class="sub">${esc(versions.join(' · '))}</p>
@@ -649,10 +694,18 @@ function render() {
 
 function go(p) { page = p; closeMenu(); $('#page').scrollTop = 0; render(); }
 
+document.addEventListener('toggle', (e) => {
+  const key = e.target.dataset?.countrySection;
+  if (!key || query.trim()) return;
+  if (e.target.open) collapsedCountries.delete(key); else collapsedCountries.add(key);
+}, true);
+
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('button, [data-srv]');
   if (!el) return;
   const d = el.dataset;
+
+  if (d.countryFilter) { countryFilter = d.countryFilter; render(); return; }
 
   if (d.win) return call(d.win);
   if (d.page) return go(d.page);
@@ -661,6 +714,7 @@ document.addEventListener('click', async (e) => {
   if (el.id === 'home-add' || el.id === 'add') return addMenu(el);
   if (d.act === 'clipboard') return reportImport(await call('importClipboard'));
   if (d.act === 'paste') return pasteLinkDialog();
+  if (d.act === 'file') return reportImport(await call('importFile'));
   if (d.act === 'qr') return scanScreen();
   if (d.act === 'sub') return addSubscriptionDialog();
   if (d.mode) {
