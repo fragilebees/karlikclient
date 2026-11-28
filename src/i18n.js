@@ -65,6 +65,7 @@
 
     // menus
     'menu.rename': 'Переименовать', 'menu.copyLink': 'Скопировать ссылку', 'menu.delete': 'Удалить',
+    'menu.note': 'Личная пометка', 'note.example': 'Например, Германия', 'note.saveFailed': 'Не удалось сохранить пометку',
     'menu.editSub': 'Изменить подписку', 'menu.copySub': 'Скопировать ссылку подписки', 'menu.deleteSub': 'Удалить подписку',
     'rename.title': 'Переименовать сервер', 'copied': 'Ссылка скопирована',
     'subedit.title': 'Подписка', 'subedit.name': 'Название', 'subedit.url': 'Ссылка',
@@ -221,6 +222,7 @@
     'sub.updated': 'Subscription updated: {n} servers', 'sub.allUpdated': 'Subscriptions updated', 'sub.someFailed': 'Some subscriptions failed to update',
 
     'menu.rename': 'Rename', 'menu.copyLink': 'Copy link', 'menu.delete': 'Delete',
+    'menu.note': 'Personal note', 'note.example': 'For example, Germany', 'note.saveFailed': 'Could not save the note',
     'menu.editSub': 'Edit subscription', 'menu.copySub': 'Copy subscription link', 'menu.deleteSub': 'Delete subscription',
     'rename.title': 'Rename server', 'copied': 'Link copied',
     'subedit.title': 'Subscription', 'subedit.name': 'Name', 'subedit.url': 'Link',

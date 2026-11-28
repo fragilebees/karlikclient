@@ -82,7 +82,13 @@ test('subscription refresh preserves selected IDs and hides all raw credentials 
   assert.equal(app.state.servers.length, 4);
   const ids = app.state.servers.map(s => s.id);
   const selected = app.state.selected.id;
+  const link = app.state.servers[0].link;
+  assert.equal(app.handlers.setServerNote(ids[0], '  Германия  ').ok, true);
   assert.equal((await app.handlers.updateSubscription(added.id)).ok, true);
+  assert.equal(app.publicState().servers[0].note, 'Германия');
+  assert.equal(app.state.servers[0].link, link);
+  app.handlers.setServerNote(ids[0], '');
+  assert.equal(app.publicState().servers[0].note, undefined);
   assert.deepEqual(app.state.servers.map(s => s.id), ids);
   assert.equal(app.state.selected.id, selected);
   const publicServers = JSON.stringify(app.publicState().servers);

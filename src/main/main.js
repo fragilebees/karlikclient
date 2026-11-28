@@ -319,7 +319,7 @@ async function updateSubscription(id) {
     const byLink = new Map(old.map((x) => [x.identity || x.link, x]));
     const fresh = servers.map((srv) => {
       const prev = byLink.get(srv.identity || srv.link);
-      return { ...srv, id: prev ? prev.id : srv.id, ping: prev?.ping, pingKind: prev?.pingKind, group: id };
+      return { ...srv, id: prev ? prev.id : srv.id, note: prev?.note, ping: prev?.ping, pingKind: prev?.pingKind, group: id };
     });
     s.servers = s.servers.filter((x) => x.group !== id).concat(fresh);
     if (title && (!sub.name || sub.autoName)) { sub.name = title; sub.autoName = true; }
@@ -510,6 +510,17 @@ const handlers = {
 
   renameServer(id, name) {
     store.update((s) => { const x = s.servers.find((v) => v.id === id); if (x && name.trim()) x.name = name.trim(); });
+    pushState();
+    return { ok: true };
+  },
+
+  setServerNote(id, text) {
+    const server = store.get().servers.find(s => s.id === id);
+    if (!server || typeof text !== 'string') return { ok: false, error: 'note.saveFailed' };
+    const note = text.trim();
+    if (note) server.note = note;
+    else delete server.note;
+    store.save();
     pushState();
     return { ok: true };
   },

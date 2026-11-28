@@ -262,6 +262,7 @@ textarea { resize: vertical; min-height: 92px; font-family: "Cascadia Mono", Con
 .srv.sel::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--accent); }
 .srv.bad { opacity: .55; cursor: default; }
 .srv .main { flex: 1; min-width: 0; }
+.srv .server-note { margin-top: 3px; font-size: 12px; font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srv .name { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srv .meta { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srv .ping { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 46px; text-align: right; color: var(--faint); }

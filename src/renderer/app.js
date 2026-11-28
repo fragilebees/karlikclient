@@ -292,6 +292,12 @@ function serverMenu(anchor, srv) {
       if (v) call('renameServer', srv.id, v[0]);
     } },
     { icon: ICON.copy, label: t('menu.copyLink'), run: async () => { await call('copyLink', srv.id); toast(t('copied'), 'ok'); } },
+    { icon: ICON.edit, label: t('menu.note'), run: async () => {
+      const value = await modal({ title: t('menu.note'), fields: [{ value: srv.note, placeholder: t('note.example') }], ok: t('dlg.save') });
+      if (!value) return;
+      const result = await call('setServerNote', srv.id, value[0]);
+      if (result.error) toast(tm(result.error), 'err');
+    } },
     '-',
     { icon: ICON.trash, label: t('menu.delete'), danger: true, run: () => call('removeServer', srv.id) },
   ]);
@@ -582,7 +588,8 @@ function renderServers() {
           <summary>${countryBadge(code)}<span class="country-heading">${esc(countryName(code))}<small>${t('servers.countryCount', { n: members.length })}</small></span><span class="country-chevron">${ICON.chev}</span></summary>
           <div class="server-grid">${members.map((s) => `
         <div class="srv ${sel.kind === 'server' && sel.id === s.id ? 'sel' : ''} ${s.unsupported ? 'bad' : ''}" data-srv="${s.id}" title="${esc(unsupportedText(s.unsupported) || s.host)}">
-          ${countryBadge(code)}<div class="main"><div class="name">${esc(serverLabel(s))}</div><div class="country-caption">${esc(countryName(code))}</div><div class="meta">${esc(s.unsupported ? unsupportedText(s.unsupported) : serverMeta(s))}</div></div>
+          ${countryBadge(code)}<div class="main"><div class="name">${esc(serverLabel(s))}</div><div class="country-caption">${esc(countryName(code))}</div><div class="meta">${esc(s.unsupported ? unsupportedText(s.unsupported) : serverMeta(s))}</div>
+            ${s.note ? `<div class="server-note" title="${esc(s.note)}">${esc(s.note)}</div>` : ''}</div>
           <span class="ping ${pingClass(s.ping)}" data-pingval="${s.id}">${pingText(s)}</span>
           <button class="icon-btn" data-srvmenu="${s.id}">${ICON.dots}</button>
         </div>`).join('')}</div></details>`;
