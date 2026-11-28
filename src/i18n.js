@@ -50,7 +50,10 @@
     // add menu
     'add.clipboard': 'Вставить из буфера обмена', 'add.manual': 'Ввести ссылку вручную…', 'add.qrScreen': 'Сканировать QR-код на экране',
     'add.qrFile': 'QR-код из файла…', 'add.sub': 'Добавить подписку…',
-    'add.title': 'Добавить сервер', 'add.text': 'Вставьте vless:// ссылки, ссылку подписки или JSON-конфигурацию Xray.',
+    'add.title': 'Добавить сервер', 'add.text': 'Вставьте ключ AmneziaWG (vpn://), профиль .conf, ссылку vless://, подписку или JSON Xray.',
+    'err.awgProfile': 'Не удалось прочитать профиль AmneziaWG с одним узлом.',
+    'err.awgStart': 'Не удалось запустить AmneziaWG. Проверьте параметры профиля.',
+    'err.noAwg': 'Ядро AmneziaWG отсутствует. Выполните npm.cmd run fetch-awg.',
     'add.added': 'Добавлено серверов: {n}', 'add.dupes': 'Эти серверы уже есть в списке', 'add.none': 'Не найдено поддерживаемых серверов',
     'add.skipped': 'Пропущено ссылок с ошибками: {n}',
     'subdlg.title': 'Новая подписка', 'subdlg.text': 'Ссылку на подписку выдаёт ваш VPN-провайдер. Серверы из неё будут обновляться автоматически.',
@@ -202,7 +205,10 @@
 
     'add.clipboard': 'Paste from clipboard', 'add.manual': 'Enter link manually…', 'add.qrScreen': 'Scan QR code on screen',
     'add.qrFile': 'QR code from file…', 'add.sub': 'Add subscription…',
-    'add.title': 'Add server', 'add.text': 'Paste vless:// links, a subscription URL, or an Xray JSON configuration.',
+    'add.title': 'Add server', 'add.text': 'Paste an AmneziaWG key (vpn://), .conf profile, vless:// link, subscription URL or Xray JSON.',
+    'err.awgProfile': 'Could not read a single-peer AmneziaWG profile.',
+    'err.awgStart': 'Could not start AmneziaWG. Check the profile settings.',
+    'err.noAwg': 'AmneziaWG core missing. Run npm.cmd run fetch-awg.',
     'add.added': 'Servers added: {n}', 'add.dupes': 'These servers are already in the list', 'add.none': 'No supported servers found',
     'add.skipped': 'Links skipped due to errors: {n}',
     'subdlg.title': 'New subscription', 'subdlg.text': 'Your VPN provider gives you the subscription link. Its servers will update automatically.',

@@ -94,6 +94,7 @@ function unsupportedText(u) {
   return u; // stored by an older version as plain text
 }
 function serverMeta(s) {
+  if (s.protocol === 'amneziawg') return 'AmneziaWG · UDP';
   if (s.protocol === 'xray-group') return t('servers.balancer', { n: s.memberCount });
   const parts = [s.protocol === 'hysteria2' ? 'Hysteria 2' : 'VLESS'];
   if (s.security === 'reality') parts.push('Reality'); else if (s.security === 'tls') parts.push('TLS');
@@ -224,6 +225,7 @@ async function toggle() {
 function reportImport(r) {
   if (r.canceled) return;
   if (r.error) { toast(tm(r.error), 'err'); return; }
+  if (!r.added && r.errors?.includes('err.awgProfile')) { toast(tm('err.awgProfile'), 'err'); return; }
   if (r.subscriptionUrl) { addSubscriptionDialog(r.subscriptionUrl); return; }
   if (r.added) toast(t('add.added', { n: r.added }), 'ok');
   else if (r.found) toast(t('add.dupes'));
@@ -829,7 +831,7 @@ document.addEventListener('change', async (e) => {
 document.addEventListener('paste', (e) => {
   if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   const text = e.clipboardData.getData('text');
-  if (text && (/vless:\/\//i.test(text) || /^https?:\/\/\S+$/i.test(text.trim()))) {
+  if (text && (/(?:vpn|vless):\/\//i.test(text) || /^\[Interface\]/i.test(text.trim()) || /^https?:\/\/\S+$/i.test(text.trim()))) {
     vpn.importText(text).then(reportImport);
   }
 });

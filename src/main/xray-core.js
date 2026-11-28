@@ -183,4 +183,4 @@ class XrayCore extends EventEmitter {
   }
 }
 
-module.exports = { XrayCore, checkConfig };
+module.exports = { XrayCore, checkConfig, socksReady };

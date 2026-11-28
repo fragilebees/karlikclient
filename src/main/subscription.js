@@ -1,5 +1,6 @@
 'use strict';
 const crypto = require('crypto');
+const { parseAwg } = require('./awg');
 const { decodeSubscription, extractLinks, parseVless } = require('./vless');
 const { annotateCountries } = require('./server-metadata');
 
@@ -90,6 +91,20 @@ function parseXray(configs) {
 /** Plain/Base64 VLESS lists, or a single Xray JSON profile / array of profiles. */
 function parseSubscription(body) {
   const text = decodeSubscription(String(body || '')).trim();
+  const isConf = /^(?:\s*[#;][^\n]*\n)*\s*\[Interface\]/i.test(text);
+  if (isConf || /^vpn:\/\//im.test(text)) {
+    const entries = isConf ? [text] : text.split(/\s+/).filter(Boolean);
+    const servers = [], errors = [];
+    for (const entry of entries) {
+      if (/^vless:\/\//i.test(entry)) {
+        const result = parseVless(entry);
+        if (result.ok) servers.push(result.server); else errors.push(result.error);
+      } else {
+        try { servers.push(parseAwg(entry)); } catch { errors.push('err.awgProfile'); }
+      }
+    }
+    return { servers: annotateCountries(servers), found: entries.length, errors };
+  }
   if (/^[\[{]/.test(text)) {
     try {
       const json = JSON.parse(text);

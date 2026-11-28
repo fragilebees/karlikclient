@@ -12,6 +12,7 @@ const jsQR = require('jsqr');
 const { Store } = require('./store');
 const { Core } = require('./core');
 const { XrayCore } = require('./xray-core');
+const { AwgCore } = require('./awg-core');
 const { selectedServers } = require('./xray-config');
 const { resolveActiveServers } = require('./active-server');
 const { annotateCountries } = require('./server-metadata');
@@ -36,6 +37,7 @@ const CORE_BIN = app.isPackaged
 const XRAY_BIN = path.join(path.dirname(CORE_BIN), 'xray.exe');
 
 const store = new Store(DATA);
+const awgCore = new AwgCore(path.join(path.dirname(CORE_BIN), 'awg-wireproxy.exe'), path.join(DATA, 'core', 'awg'));
 const core = new Core({ binary: CORE_BIN, workDir: path.join(DATA, 'core') });
 const xrayCore = new XrayCore({ binary: XRAY_BIN, workDir: path.join(DATA, 'core', 'xray') });
 
@@ -213,7 +215,10 @@ async function startConnection(generation) {
       excludedPorts: [core.apiPort, Number(s.settings.mixedPort) || 2080],
     });
     checkCanceled();
+    const awgEndpoints = await awgCore.start(activeMembers, freePort, [core.apiPort, Number(s.settings.mixedPort) || 2080]);
+    checkCanceled();
     const config = buildConfig(runtimeState, {
+      awgEndpoints,
       xrayEndpoints,
       ruleSetPaths: paths,
       apiPort: core.apiPort,
@@ -253,6 +258,7 @@ async function stopCore() {
   }
   await core.stop();
   await xrayCore.stop();
+  await awgCore.stop();
 }
 
 async function disconnect() {
@@ -273,6 +279,10 @@ core.on('crash', async (msg) => {
   setStatus({ phase: 'error', error: t('err.coreCrash', { e: msg }) });
 });
 core.on('log', (entry) => send('log', entry));
+awgCore.on('crash', async () => {
+  await disconnect();
+  setStatus({ phase: 'error', error: t('err.awgStart') });
+});
 xrayCore.on('log', line => core.log(line));
 xrayCore.on('selection', () => { void refreshActiveServer(); });
 xrayCore.on('crash', async (msg) => {
@@ -425,7 +435,7 @@ const handlers = {
   async importFile() {
     const result = await dialog.showOpenDialog(win, {
       title: t('add.file'),
-      filters: [{ name: t('add.fileTypes'), extensions: ['json', 'txt'] }],
+      filters: [{ name: t('add.fileTypes'), extensions: ['json', 'txt', 'conf'] }],
       properties: ['openFile'],
     });
     if (result.canceled || !result.filePaths[0]) return { canceled: true };
@@ -549,7 +559,7 @@ const handlers = {
     const list = store.get().servers.filter((x) => group === 'all' || x.group === group);
     await netUtils.pool(list, 16, async (srv) => {
       // QUIC-only Hysteria and balancers have no meaningful single TCP ping.
-      srv.ping = ['hysteria2', 'xray-group'].includes(srv.protocol) ? null
+      srv.ping = ['hysteria2', 'xray-group', 'amneziawg'].includes(srv.protocol) ? null
         : srv.unsupported ? -1 : await netUtils.tcpPing(srv.host, srv.port);
       send('ping', { id: srv.id, ping: srv.ping });
     });

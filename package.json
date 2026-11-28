@@ -9,6 +9,7 @@
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "fetch-core": "node scripts/fetch-core.js",
+    "fetch-awg": "node scripts/fetch-awg.js",
     "fetch-xray": "node scripts/fetch-xray.js",
     "dist": "electron-builder --win portable nsis"
   },

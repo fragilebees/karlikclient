@@ -30,6 +30,8 @@
 
 ## Ядра и данные
 
+- AmneziaWG: `src/main/awg.js` разбирает ключи Qt qCompress (`vpn://`) и однопировые конфигурации. `src/main/awg-core.js` запускает отдельные SOCKS5-мосты из `core/awg-wireproxy.exe` (v2.1.0, `npm.cmd run fetch-awg`). Поле `link` профиля AWG содержит ключи и исключается из публичного состояния. В режиме TUN исходящий процесс AWG идёт напрямую.
+
 - `core/sing-box.exe`: 1.14.4. Обслуживает маршруты, TUN, DNS, mixed proxy, статистику и обычные VLESS-ссылки.
 - `core/xray.exe`: официальный Xray 26.11.9. Обслуживает подключения из JSON: VLESS Reality, XHTTP с `extra`, Hysteria 2, mux, FinalMask, группы балансировки.
 - Путь между ядрами: sing-box → SOCKS5 на `127.0.0.1` со случайными учётными данными → Xray → сервер.

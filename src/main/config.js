@@ -105,8 +105,9 @@ function buildConfig(state, opts) {
   const proxyMembers = selectedServers(state);
   if (!proxyMembers.length) throw new Error('err.noServer');
   const outbound = (s, tag) => {
-    if (s.engine !== 'xray') return toOutbound(s, tag);
-    const endpoint = opts.xrayEndpoints?.[s.id];
+    if (s.engine !== 'xray' && s.engine !== 'awg') return toOutbound(s, tag);
+    const endpoint = (s.engine === 'awg' ? opts.awgEndpoints : opts.xrayEndpoints)?.[s.id];
+    if (!endpoint && s.engine === 'awg') throw new Error('err.awgStart');
     if (!endpoint) throw new Error('err.xrayBridge');
     return { type: 'socks', tag, server: '127.0.0.1', server_port: endpoint.port,
       version: '5', username: endpoint.username, password: endpoint.password };
@@ -143,6 +144,9 @@ function buildConfig(state, opts) {
   ];
   // Never loop the core's own traffic back into the tunnel.
   if (settings.mode === 'tun') rules.push({ process_name: ['sing-box.exe', 'xray.exe'], outbound: 'direct' });
+  if (settings.mode === 'tun' && proxyMembers.some(s => s.engine === 'awg')) {
+    rules.push({ process_name: ['awg-wireproxy.exe'], outbound: 'direct' });
+  }
 
   const picked = activeSets(routing);
   const pickedHave = (k) => picked[k].filter(have);
