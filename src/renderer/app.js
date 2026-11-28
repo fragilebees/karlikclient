@@ -14,6 +14,7 @@ let countryFilter = 'all';
 const collapsedCountries = new Set();
 let clearingConfigurations = false;
 const pinging = new Set();
+let measuringSpeed = false;
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -85,6 +86,8 @@ function pingClass(p) {
 function pingText(srv) {
   if (pinging.has(srv.id)) return '···';
   if (srv.ping === undefined || srv.ping === null) return '';
+  if (srv.pingKind === 'icmp') return srv.ping < 0 ? t('servers.icmpNone') : `ICMP · ${srv.ping} ${t('ms')}`;
+  if (srv.pingKind === 'tunnel' && srv.ping >= 0) return `VPN · ${srv.ping} ${t('ms')}`;
   return srv.ping < 0 ? t('servers.pingFail') : `${srv.ping} ${t('ms')}`;
 }
 function unsupportedText(u) {
@@ -280,6 +283,10 @@ async function pingGroup(group) {
 
 function serverMenu(anchor, srv) {
   menu(anchor, [
+    ...(srv.engine === 'awg' ? [{ icon: ICON.bolt, label: t('servers.ping'), run: async () => {
+      pinging.add(srv.id); render();
+      try { await call('ping', null, srv.id); } finally { pinging.delete(srv.id); render(); }
+    } }] : []),
     { icon: ICON.edit, label: t('menu.rename'), run: async () => {
       const v = await modal({ title: t('rename.title'), fields: [{ value: srv.name }], ok: t('dlg.save') });
       if (v) call('renameServer', srv.id, v[0]);
@@ -452,7 +459,8 @@ function renderHome() {
           <div class="seg"><button data-preset="global" class="${preset !== 'direct' ? 'on' : ''}">${t('preset.global')}</button><button data-preset="direct" class="${preset === 'direct' ? 'on' : ''}">${t('preset.direct')}</button></div>
           <div class="hint">${presetHint()}</div>
         </div>
-        ${ST.phase === 'on' ? `<div class="side-block"><button class="btn" id="delay" style="width:100%;justify-content:center">${ICON.bolt}${t('home.realDelay')}</button></div>` : ''}
+        ${ST.phase === 'on' ? `<div class="side-block measure-actions"><button class="btn" id="delay">${ICON.bolt}${t('home.realDelay')}</button>
+          <button class="btn" id="measure-speed" title="${t('home.speedHint')}" ${measuringSpeed ? 'disabled' : ''}>${ICON.down}${t(measuringSpeed ? 'home.checking' : 'home.speed')}</button></div>` : ''}
       </section>
     </aside>
   </div>
@@ -760,6 +768,15 @@ document.addEventListener('click', async (e) => {
     else toast(r.error ? tm(r.error) : t('home.delayFail'), 'err');
     return render();
   }
+  if (el.id === 'measure-speed' && !measuringSpeed) {
+    measuringSpeed = true; render();
+    try {
+      const r = await call('measureSpeed');
+      if (r.ok) toast(t('home.speedResult', { speed: r.mbps.toLocaleString(S.lang, { maximumFractionDigits: 2 }) }), 'ok');
+      else if (!r.canceled) toast(tm(r.error), 'err');
+    } finally { measuringSpeed = false; render(); }
+    return;
+  }
   if (d.srvmenu) { e.stopPropagation(); return serverMenu(el, S.servers.find((x) => x.id === d.srvmenu)); }
   if (d.srv) {
     const srv = S.servers.find((x) => x.id === d.srv);
@@ -882,10 +899,10 @@ vpn.on('check', ({ id, result }) => {
   if (all) all.disabled = (S.checks || []).some((c) => CHECKS[c.id] && CHECKS[c.id].state === 'checking');
 });
 
-vpn.on('ping', ({ id, ping }) => {
+vpn.on('ping', ({ id, ping, pingKind }) => {
   pinging.delete(id);
   const srv = S && S.servers.find((x) => x.id === id);
-  if (srv) srv.ping = ping;
+  if (srv) Object.assign(srv, { ping, pingKind });
   const el = document.querySelector(`[data-pingval="${id}"]`);
   if (el && srv) { el.textContent = pingText(srv); el.className = `ping ${pingClass(ping)}`; }
 });

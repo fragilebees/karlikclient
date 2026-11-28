@@ -22,6 +22,8 @@
     'preset.globalRuHint': 'Весь трафик через сервер, российские сайты — напрямую.',
     'preset.directHint': 'Через VPN идут только сайты и программы из вашего списка, остальное — напрямую.',
     'home.realDelay': 'Проверить реальную задержку', 'home.checking': 'Проверяю…',
+    'home.speed': 'Скорость загрузки', 'home.speedHint': 'Через VPN, до 8 МиБ', 'home.speedResult': 'Загрузка через VPN: {speed} Мбит/с',
+    'servers.icmpNone': 'Нет ответа ICMP', 'err.speedFailed': 'Не удалось измерить скорость загрузки через VPN.',
     'home.delayOk': 'Задержка через VPN: {ms} мс', 'home.delayFail': 'Сервер не отвечает',
     'home.autoAll': 'Авто — все серверы', 'home.autoGroup': 'Авто — {name}', 'home.autoMeta': 'Самый быстрый из {n} серверов',
 
@@ -179,6 +181,8 @@
     'preset.globalRuHint': 'All traffic via the server; Russian sites go direct.',
     'preset.directHint': 'Only sites and apps from your list use the VPN; everything else goes direct.',
     'home.realDelay': 'Test real latency', 'home.checking': 'Testing…',
+    'home.speed': 'Download speed', 'home.speedHint': 'Via VPN, up to 8 MiB', 'home.speedResult': 'Download via VPN: {speed} Mbps',
+    'servers.icmpNone': 'No ICMP reply', 'err.speedFailed': 'Could not measure download speed through the VPN.',
     'home.delayOk': 'Latency via VPN: {ms} ms', 'home.delayFail': 'Server is not responding',
     'home.autoAll': 'Auto — all servers', 'home.autoGroup': 'Auto — {name}', 'home.autoMeta': 'Fastest of {n} servers',
 

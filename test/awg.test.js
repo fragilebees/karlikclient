@@ -33,11 +33,16 @@ test('AWG key, export and TUN routes preserve one peer and bridge credentials', 
   state.servers = [server];
   state.selected = { kind: 'server', id: server.id };
   state.settings.mode = 'tun';
-  const cfg = buildConfig(state, { apiPort: 12345, awgEndpoints: {
+  state.routing.preset = 'direct';
+  const cfg = buildConfig(state, { apiPort: 12345, speedPort: 23456, awgEndpoints: {
     [server.id]: { port: 22222, username: 'tester', password: 'testpass' },
   } });
   assert.equal(cfg.outbounds[0].server_port, 22222);
   assert.equal(cfg.outbounds[0].password, 'testpass');
+  assert.equal(cfg.route.final, 'direct');
+  assert.equal(cfg.inbounds.find(i => i.tag === 'speed-in').listen, '127.0.0.1');
+  assert.deepEqual(cfg.route.rules[0], { inbound: 'speed-in', action: 'route', outbound: 'proxy',
+    override_address: 'speed.cloudflare.com', override_port: 443 });
   assert(cfg.route.rules.some(r => r.process_name?.includes('awg-wireproxy.exe') && r.outbound === 'direct'));
   assert(!JSON.stringify(cfg).includes('PrivateKey'));
 });

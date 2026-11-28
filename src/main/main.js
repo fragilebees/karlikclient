@@ -19,6 +19,7 @@ const { annotateCountries } = require('./server-metadata');
 const { buildConfig, neededRuleSets } = require('./config');
 const { parseSubscription } = require('./subscription');
 const netUtils = require('./net-utils');
+const { icmpPing, downloadSpeed } = require('./measurements');
 const system = require('./system');
 const lang = require('./lang');
 const { t } = lang;
@@ -51,6 +52,8 @@ let connectionTask = null;
 let clearingConfigurations = false;
 let connectionGeneration = 0;
 let activeMembers = [];
+let speedPort = 0;
+let speedTest = null;
 let activeAutomatic = false;
 let activeTimer = null;
 let activePoll = false;
@@ -206,18 +209,22 @@ async function startConnection(generation) {
     if (missing.length) warnings.push(t('err.rulesets', { names: missing.join(', ') }));
 
     core.apiPort = await freePort();
+    const reserved = [core.apiPort, Number(s.settings.mixedPort) || 2080];
+    do { speedPort = await freePort(); } while (reserved.includes(speedPort));
+    reserved.push(speedPort);
     checkCanceled();
     activeMembers = structuredClone(selectedServers(s));
     activeAutomatic = s.selected?.kind === 'auto';
     const runtimeState = { ...s, servers: activeMembers, selected: structuredClone(s.selected) };
     const xrayEndpoints = await xrayCore.start(activeMembers, {
       logLevel: s.settings.logLevel,
-      excludedPorts: [core.apiPort, Number(s.settings.mixedPort) || 2080],
+      excludedPorts: reserved,
     });
     checkCanceled();
-    const awgEndpoints = await awgCore.start(activeMembers, freePort, [core.apiPort, Number(s.settings.mixedPort) || 2080]);
+    const awgEndpoints = await awgCore.start(activeMembers, freePort, reserved);
     checkCanceled();
     const config = buildConfig(runtimeState, {
+      speedPort,
       awgEndpoints,
       xrayEndpoints,
       ruleSetPaths: paths,
@@ -249,6 +256,8 @@ async function startConnection(generation) {
 }
 
 async function stopCore() {
+  speedTest?.abort();
+  speedPort = 0;
   clearInterval(activeTimer);
   activeTimer = null;
   activeMembers = [];
@@ -310,7 +319,7 @@ async function updateSubscription(id) {
     const byLink = new Map(old.map((x) => [x.identity || x.link, x]));
     const fresh = servers.map((srv) => {
       const prev = byLink.get(srv.identity || srv.link);
-      return { ...srv, id: prev ? prev.id : srv.id, ping: prev ? prev.ping : undefined, group: id };
+      return { ...srv, id: prev ? prev.id : srv.id, ping: prev?.ping, pingKind: prev?.pingKind, group: id };
     });
     s.servers = s.servers.filter((x) => x.group !== id).concat(fresh);
     if (title && (!sub.name || sub.autoName)) { sub.name = title; sub.autoName = true; }
@@ -555,17 +564,46 @@ const handlers = {
     return { ok: true };
   },
 
-  async ping(group) {
-    const list = store.get().servers.filter((x) => group === 'all' || x.group === group);
-    await netUtils.pool(list, 16, async (srv) => {
+  async ping(group, id) {
+    const list = store.get().servers.filter((x) => id ? x.id === id : group === 'all' || x.group === group);
+    const hosts = new Map();
+    await netUtils.pool(list, list.some(s => s.engine === 'awg') ? 4 : 16, async (srv) => {
       // QUIC-only Hysteria and balancers have no meaningful single TCP ping.
-      srv.ping = ['hysteria2', 'xray-group', 'amneziawg'].includes(srv.protocol) ? null
-        : srv.unsupported ? -1 : await netUtils.tcpPing(srv.host, srv.port);
-      send('ping', { id: srv.id, ping: srv.ping });
+      if (srv.engine === 'awg') {
+        const index = activeMembers.findIndex(s => s.id === srv.id && s.identity === srv.identity);
+        if (status.phase === 'on' && index >= 0) {
+          const generation = connectionGeneration;
+          const ms = await core.delay(activeMembers.length > 1 ? 'srv-' + index : 'proxy');
+          if (generation !== connectionGeneration) return;
+          srv.ping = ms;
+          srv.pingKind = 'tunnel';
+        } else {
+          if (!hosts.has(srv.host)) hosts.set(srv.host, icmpPing(srv.host));
+          srv.ping = await hosts.get(srv.host);
+          srv.pingKind = 'icmp';
+        }
+      } else {
+        srv.ping = ['hysteria2', 'xray-group'].includes(srv.protocol) ? null
+          : srv.unsupported ? -1 : await netUtils.tcpPing(srv.host, srv.port);
+      }
+      send('ping', { id: srv.id, ping: srv.ping, pingKind: srv.pingKind });
     });
     store.save();
     pushState();
     return { ok: true };
+  },
+
+  async measureSpeed() {
+    if (status.phase !== 'on' || !speedPort) return { ok: false, error: 'err.connectFirst' };
+    if (speedTest) return { ok: false, error: 'home.checking' };
+    const controller = new AbortController();
+    speedTest = controller;
+    try {
+      const mbps = await downloadSpeed(speedPort, controller.signal);
+      return controller.signal.aborted ? { ok: false, canceled: true } : { ok: true, mbps };
+    } catch {
+      return controller.signal.aborted ? { ok: false, canceled: true } : { ok: false, error: 'err.speedFailed' };
+    } finally { speedTest = null; }
   },
 
   async realDelay() {

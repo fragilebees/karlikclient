@@ -4,6 +4,7 @@
 const net = require('net');
 const { toOutbound } = require('./vless');
 const { selectedServers } = require('./xray-config');
+const { SPEED_HOST } = require('./measurements');
 
 // Rule sets come from KaringX/karing-ruleset (the lists Karing uses), branch
 // `sing`: geosite-<x> (domains of a service), geoip-<x> (IP ranges of a
@@ -214,6 +215,11 @@ function buildConfig(state, opts) {
 
   // ----- inbounds -----
   const inbounds = [];
+  if (opts.speedPort) {
+    inbounds.push({ type: 'direct', tag: 'speed-in', network: 'tcp', listen: '127.0.0.1', listen_port: opts.speedPort });
+    rules.unshift({ inbound: 'speed-in', action: 'route', outbound: 'proxy',
+      override_address: SPEED_HOST, override_port: 443 });
+  }
   if (settings.mode === 'tun') {
     const address = ['172.19.0.1/30'];
     if (settings.ipv6) address.push('fdfe:dcba:9876::1/126');

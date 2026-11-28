@@ -176,6 +176,8 @@ textarea { resize: vertical; min-height: 92px; font-family: "Cascadia Mono", Con
 .stat .v { font-size: 19px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .stat .t { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
 .side-block + .side-block { margin-top: 18px; }
+.measure-actions { display: grid; gap: 6px; }
+.measure-actions .btn { justify-content: center; }
 .side-block .lbl { color: var(--muted); font-size: 12px; margin-bottom: 8px; text-transform: uppercase; letter-spacing: .6px; }
 .side-block .seg { display: flex; }
 .side-block .seg button { flex: 1; }

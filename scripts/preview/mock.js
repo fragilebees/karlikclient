@@ -41,6 +41,7 @@
     getState: () => Promise.resolve({ state, status, traffic: { up: 48200, down: 2310000, totalUp: 31e6, totalDown: 812e6 },
       logs: [{ line: '+0300 2026-11-08 12:00:01 INFO sing-box started (0.31s)' }, { line: '+0300 2026-11-08 12:00:09 WARN dns: exchange failed' }], checks: checkResults }),
     addCheck: (url) => { const id = 'c' + Date.now(); state.checks.push({ id, url: url.includes('://') ? url : `https://${url}/` }); emit('state', state); emit('check', { id, result: { state: 'ok', code: 200, ms: 120, via: 'vpn' } }); return ok(); },
+    measureSpeed: async () => ({ ok: true, mbps: 42.8 }),
     removeCheck: (id) => { state.checks = state.checks.filter((c) => c.id !== id); emit('state', state); return ok(); },
     runChecks: (ids) => {
       const list = state.checks.filter((c) => !ids || ids.includes(c.id));

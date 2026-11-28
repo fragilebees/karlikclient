@@ -16,6 +16,7 @@ function harness() {
   const state = structuredClone(DEFAULT_STATE);
   const calls = [];
   const overrides = {};
+  let nextPort = 29999;
   class FakeCore extends EventEmitter {
     constructor() { super(); this.running = false; this.logs = []; this.apiSecret = 'test'; }
     async start() { calls.push('sing:start'); this.running = true; }
@@ -38,9 +39,11 @@ function harness() {
       ipcMain: { handle() {} }, clipboard: { writeText() {} },
     },
     fs: { ...fs, existsSync: () => true },
-    net: { createServer: () => ({ listen(port, host, cb) { cb(); }, address: () => ({ port: 29999 }), close(cb) { cb(); }, on() {} }) },
+    net: { createServer: () => ({ listen(port, host, cb) { cb(); }, address: () => ({ port: nextPort++ }), close(cb) { cb(); }, on() {} }) },
     './store': { Store: class { get() { return state; } save() {} flush() { calls.push('store:flush'); } update(fn) { fn(state); } } },
     './core': { Core: FakeCore }, './xray-core': { XrayCore: FakeXray },
+    './awg-core': { AwgCore: FakeXray },
+    './measurements': { icmpPing: async host => { calls.push('icmp:' + host); return 0; } },
     './net-utils': { ...realRequire('./net-utils'),
       ensureRuleSets: async () => ({ paths: {}, missing: [] }),
       fetchSubscription: async () => overrides.fetchSubscription ? overrides.fetchSubscription()
@@ -53,6 +56,24 @@ function harness() {
   vm.runInContext(fs.readFileSync(filename, 'utf8') + '\nthis.api = { handlers, publicState, core, xrayCore };', context, { filename });
   return { ...context.api, state, calls, overrides };
 }
+
+test('AWG ping checks a disconnected host and uses the specific running outbound in auto mode', async () => {
+  const app = harness();
+  app.state.servers = ['one', 'two'].map(id => ({
+    id, identity: id, group: 'manual', name: id, host: 'example.test', engine: 'awg', protocol: 'amneziawg'
+  }));
+  app.state.selected = { kind: 'auto', group: 'all' };
+  await app.handlers.ping('all');
+  assert.deepEqual(app.calls.filter(c => c.startsWith('icmp:')), ['icmp:example.test']);
+  assert.equal(app.state.servers[0].ping, 0);
+  assert.equal(app.state.servers[0].pingKind, 'icmp');
+  assert((await app.handlers.connect()).ok);
+  app.core.delay = async tag => { assert.equal(tag, 'srv-1'); return 43; };
+  await app.handlers.ping(null, 'two');
+  assert.equal(app.state.servers[1].pingKind, 'tunnel');
+  assert.equal(app.state.servers[1].ping, 43);
+  await app.handlers.disconnect();
+});
 
 test('subscription refresh preserves selected IDs and hides all raw credentials from renderer', async () => {
   const app = harness();
