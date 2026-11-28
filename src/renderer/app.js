@@ -12,6 +12,7 @@ let page = 'home';
 let query = '';
 let countryFilter = 'all';
 const collapsedCountries = new Set();
+let clearingConfigurations = false;
 const pinging = new Set();
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -496,6 +497,23 @@ function renderChecks() {
   </section>`;
 }
 
+async function clearConfigurationsDialog() {
+  if (clearingConfigurations) return;
+  const confirmed = await modal({ title: t('clearConfigs.title'),
+    text: t('clearConfigs.text', { servers: S.servers.length, subs: S.subscriptions.length }),
+    ok: t('clearConfigs.confirm'), danger: true });
+  if (!confirmed) return;
+  clearingConfigurations = true;
+  render();
+  try {
+    const result = await call('clearConfigurations');
+    if (result.ok) {
+      query = ''; countryFilter = 'all'; collapsedCountries.clear(); pinging.clear();
+      toast(t('clearConfigs.done'), 'ok');
+    } else toast(tm(result.error) || t('clearConfigs.failed'), 'err');
+  } finally { clearingConfigurations = false; render(); }
+}
+
 function renderServers() {
   if (!S.servers.length && !S.subscriptions.length) {
     return `<h1>${t('servers.title')}</h1><p class="sub">${t('servers.emptySub')}</p>
@@ -562,7 +580,7 @@ function renderServers() {
     </section>`;
   }).join('');
 
-  return `<div class="page-head"><div><h1>${t('servers.title')}</h1><p class="sub">${t('servers.sub')}</p></div></div>
+  return `<div class="page-head"><div><h1>${t('servers.title')}</h1><p class="sub">${t('servers.sub')}</p></div><button class="btn danger" id="clear-configs" ${clearingConfigurations ? 'disabled' : ''}>${ICON.trash}${t(clearingConfigurations ? 'clearConfigs.clearing' : 'clearConfigs.button')}</button></div>
   <div class="toolbar">
     <div class="search">${ICON.search}<input class="input" id="search" placeholder="${t('servers.search')}" value="${esc(query)}"></div>
     <button class="btn" data-ping="all">${t('servers.pingAll')}</button>
@@ -712,6 +730,7 @@ document.addEventListener('click', async (e) => {
   if (d.go) return go(d.go);
   if (el.id === 'power') return toggle();
   if (el.id === 'home-add' || el.id === 'add') return addMenu(el);
+  if (el.id === 'clear-configs') return clearConfigurationsDialog();
   if (d.act === 'clipboard') return reportImport(await call('importClipboard'));
   if (d.act === 'paste') return pasteLinkDialog();
   if (d.act === 'file') return reportImport(await call('importFile'));

@@ -46,6 +46,7 @@ let admin = false;
 let status = { phase: 'off', error: '', since: 0, mode: 'proxy', serverName: '', warnings: [] };
 let traffic = { up: 0, down: 0, totalUp: 0, totalDown: 0 };
 let connectionTask = null;
+let clearingConfigurations = false;
 let connectionGeneration = 0;
 let activeMembers = [];
 let activeAutomatic = false;
@@ -178,7 +179,7 @@ function decodeQr(image) {
 // ---------------------------------------------------------------- connect
 
 function connect() {
-  if (connectionTask) return Promise.resolve({ ok: false });
+  if (connectionTask || clearingConfigurations) return Promise.resolve({ ok: false });
   const generation = ++connectionGeneration;
   connectionTask = startConnection(generation).finally(() => { connectionTask = null; });
   return connectionTask;
@@ -292,6 +293,8 @@ async function updateSubscription(id) {
   if (!sub) return { ok: false, error: t('err.subNotFound') };
   try {
     const { servers, title, usage } = await netUtils.fetchSubscription(sub.url);
+    // A finished download must not resurrect a subscription removed meanwhile.
+    if (!s.subscriptions.includes(sub)) return { ok: false, canceled: true };
     if (!servers.length) throw new Error(t('err.subEmpty'));
     const old = s.servers.filter((x) => x.group === id);
     const byLink = new Map(old.map((x) => [x.identity || x.link, x]));
@@ -314,6 +317,7 @@ async function updateSubscription(id) {
     pushState();
     return { ok: true, count: fresh.length };
   } catch (e) {
+    if (!s.subscriptions.includes(sub)) return { ok: false, canceled: true };
     sub.error = e.name === 'AbortError' ? t('err.timeout') : e.message;
     store.save();
     pushState();
@@ -457,6 +461,23 @@ const handlers = {
     pushState();
     if (status.phase === 'on' || status.phase === 'error') return connect();
     return { ok: true };
+  },
+
+  async clearConfigurations() {
+    if (clearingConfigurations) return { ok: false };
+    clearingConfigurations = true;
+    try {
+      await disconnect();
+      store.update(s => {
+        s.servers = [];
+        s.subscriptions = [];
+        s.selected = null;
+      });
+      store.flush();
+      setStatus({ serverName: '', activeServers: [] });
+      pushState();
+      return { ok: true };
+    } finally { clearingConfigurations = false; }
   },
 
   removeServer(id) {

@@ -51,6 +51,7 @@
     ruleCatalog: () => Promise.resolve({ ok: true, names: ['geosite-youtube', 'geosite-youtube@ads', 'geosite-telegram', 'geoip-telegram', 'acl-Telegram', 'geosite-discord', 'acl-Discord', 'geosite-openai', 'geoip-openai', 'geosite-google', 'geoip-google', 'geosite-blocked@ru', 'geoip-blocked@ru', 'geosite-category-ru', 'geoip-ru', 'geosite-yandex'] }),
     toggle: () => { status = { ...status, phase: status.phase === 'on' ? 'off' : 'on', since: Date.now() }; emit('status', status); return ok(); },
     select: (sel) => { state.selected = sel; emit('state', state); return ok(); },
+    clearConfigurations: () => { state.servers = []; state.subscriptions = []; state.selected = null; status = { ...status, phase: 'off', activeServers: [] }; emit('state', state); emit('status', status); return ok(); },
     setSettings: (p) => { Object.assign(state.settings, p); if (p.language) state.lang = p.language === 'auto' ? 'ru' : p.language; emit('state', state); return ok(); },
     setRouting: (p) => { Object.assign(state.routing, p); emit('state', state); return ok(); },
   }, { get: (t, k) => t[k] || ok });

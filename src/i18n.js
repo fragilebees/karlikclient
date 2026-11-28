@@ -64,6 +64,9 @@
     'rename.title': 'Переименовать сервер', 'copied': 'Ссылка скопирована',
     'subedit.title': 'Подписка', 'subedit.name': 'Название', 'subedit.url': 'Ссылка',
     'subdel.title': 'Удалить подписку?', 'subdel.text': '«{name}» и все её серверы будут удалены.',
+    'clearConfigs.button': 'Очистить всё', 'clearConfigs.title': 'Удалить все конфигурации?',
+    'clearConfigs.text': 'Будут удалены все серверы и группы балансировки ({servers}), а также подписки ({subs}), включая скрытые фильтром. VPN будет отключён. Настройки приложения и маршрутизации сохранятся. Отменить удаление нельзя.',
+    'clearConfigs.confirm': 'Удалить всё', 'clearConfigs.clearing': 'Удаляем…', 'clearConfigs.done': 'Все конфигурации удалены', 'clearConfigs.failed': 'Не удалось удалить конфигурации',
 
     // dialogs
     'dlg.ok': 'Готово', 'dlg.cancel': 'Отмена', 'dlg.add': 'Добавить', 'dlg.save': 'Сохранить', 'dlg.delete': 'Удалить',
@@ -212,6 +215,9 @@
     'rename.title': 'Rename server', 'copied': 'Link copied',
     'subedit.title': 'Subscription', 'subedit.name': 'Name', 'subedit.url': 'Link',
     'subdel.title': 'Delete subscription?', 'subdel.text': '“{name}” and all its servers will be removed.',
+    'clearConfigs.button': 'Clear all', 'clearConfigs.title': 'Delete all configurations?',
+    'clearConfigs.text': 'All servers and load-balancing groups ({servers}) and subscriptions ({subs}) will be deleted, including those hidden by filters. VPN will disconnect. App and routing settings will be kept. This cannot be undone.',
+    'clearConfigs.confirm': 'Delete everything', 'clearConfigs.clearing': 'Deleting…', 'clearConfigs.done': 'All configurations deleted', 'clearConfigs.failed': 'Could not delete configurations',
 
     'dlg.ok': 'Done', 'dlg.cancel': 'Cancel', 'dlg.add': 'Add', 'dlg.save': 'Save', 'dlg.delete': 'Delete',
     'admin.title': 'Administrator rights required',

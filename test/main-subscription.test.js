@@ -39,11 +39,12 @@ function harness() {
     },
     fs: { ...fs, existsSync: () => true },
     net: { createServer: () => ({ listen(port, host, cb) { cb(); }, address: () => ({ port: 29999 }), close(cb) { cb(); }, on() {} }) },
-    './store': { Store: class { get() { return state; } save() {} update(fn) { fn(state); } } },
+    './store': { Store: class { get() { return state; } save() {} flush() { calls.push('store:flush'); } update(fn) { fn(state); } } },
     './core': { Core: FakeCore }, './xray-core': { XrayCore: FakeXray },
     './net-utils': { ...realRequire('./net-utils'),
       ensureRuleSets: async () => ({ paths: {}, missing: [] }),
-      fetchSubscription: async () => ({ ...parseSubscription(JSON.stringify(profile())), title: 'Example', usage: null }),
+      fetchSubscription: async () => overrides.fetchSubscription ? overrides.fetchSubscription()
+        : ({ ...parseSubscription(JSON.stringify(profile())), title: 'Example', usage: null }),
     },
     './system': { setSystemProxy: async enabled => calls.push('proxy:' + enabled) },
   };
@@ -103,5 +104,56 @@ test('Xray starts before sing-box; normal disconnect stops both cores', async ()
   await app.handlers.disconnect();
   assert.equal(app.state.proxyOwned, false);
   assert.equal(app.core.running, false);
+  assert.equal(app.xrayCore.running, false);
+});
+
+test('clear all disconnects and persists an empty server list while preserving app and routing settings', async () => {
+  const app = harness();
+  await app.handlers.addSubscription('https://example.com/sub', 'Test');
+  app.state.settings.language = 'en';
+  app.state.routing.directDomains = 'example.org';
+  const keep = structuredClone({ settings: app.state.settings, routing: app.state.routing, checks: app.state.checks });
+  await app.handlers.connect();
+  assert.equal((await app.handlers.clearConfigurations()).ok, true);
+  assert.equal(app.state.servers.length, 0);
+  assert.equal(app.state.subscriptions.length, 0);
+  assert.equal(app.state.selected, null);
+  assert.equal(app.state.proxyOwned, false);
+  assert.equal(app.core.running, false);
+  assert.equal(app.xrayCore.running, false);
+  assert(app.calls.includes('store:flush'));
+  assert.deepEqual({ settings: app.state.settings, routing: app.state.routing, checks: app.state.checks }, keep);
+});
+
+test('an in-flight subscription refresh cannot restore servers after clearing', async () => {
+  const app = harness();
+  const added = await app.handlers.addSubscription('https://example.com/sub', 'Test');
+  let complete;
+  app.overrides.fetchSubscription = () => new Promise(resolve => { complete = resolve; });
+  const refreshing = app.handlers.updateSubscription(added.id);
+  await app.handlers.clearConfigurations();
+  complete({ ...parseSubscription(JSON.stringify(profile())), title: 'Example' });
+  assert.equal((await refreshing).canceled, true);
+  assert.equal(app.state.servers.length, 0);
+  assert.equal(app.state.subscriptions.length, 0);
+  assert.equal(app.state.selected, null);
+});
+
+test('clear all cancels a pending connection and prevents another start during cleanup', async () => {
+  const app = harness();
+  app.handlers.importText(JSON.stringify(profile()));
+  let release;
+  let entered;
+  const started = new Promise(resolve => { entered = resolve; });
+  app.overrides.xrayStart = () => new Promise(resolve => { release = resolve; entered(); });
+  const connecting = app.handlers.connect();
+  await started;
+  const clearing = app.handlers.clearConfigurations();
+  assert.equal((await app.handlers.connect()).ok, false);
+  release();
+  assert.equal((await connecting).canceled, true);
+  assert.equal((await clearing).ok, true);
+  assert.equal(app.state.servers.length, 0);
+  assert(!app.calls.includes('proxy:true'));
   assert.equal(app.xrayCore.running, false);
 });
