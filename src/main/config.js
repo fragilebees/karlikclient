@@ -216,7 +216,7 @@ function buildConfig(state, opts) {
     inbounds.push({
       type: 'tun',
       tag: 'tun-in',
-      interface_name: 'LumenVPN',
+      interface_name: 'KarlikClient',
       address,
       mtu: 9000,
       auto_route: true,

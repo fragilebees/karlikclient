@@ -68,7 +68,7 @@ async function fetchRuleCatalog(dir) {
   if (cached && Date.now() - cached.updatedAt < CATALOG_MAX_AGE) return { ...cached, stale: false };
   try {
     const res = await fetchWithTimeout('https://api.github.com/repos/KaringX/karing-ruleset/git/trees/sing?recursive=1',
-      { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'LumenVPN' } }, 30000);
+      { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'KarlikClient' } }, 30000);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const names = [];
@@ -122,7 +122,7 @@ function checkErrorCode(e) {
 
 /** Download a subscription and return { servers, title }. */
 async function fetchSubscription(url) {
-  const res = await fetchWithTimeout(url, { headers: { 'User-Agent': 'v2rayN/7.0 LumenVPN' } });
+  const res = await fetchWithTimeout(url, { headers: { 'User-Agent': 'v2rayN/7.0 KarlikClient' } });
   if (!res.ok) throw new Error(t('err.subHttp', { code: res.status }));
   const body = await res.text();
   const { servers, errors } = parseSubscription(body);

@@ -81,12 +81,12 @@ class XrayCore extends EventEmitter {
     };
     try {
       for (const member of members) {
-        endpoints[member.id] = { port: await reserve(), username: 'lumen', password: crypto.randomBytes(24).toString('hex') };
+        endpoints[member.id] = { port: await reserve(), username: 'karlik', password: crypto.randomBytes(24).toString('hex') };
       }
       const configs = buildXrayConfigs(members, endpoints, logLevel);
       for (const [index, member] of members.entries()) {
         if (!member.xray.balancer) continue;
-        const prefix = `lumen-${index}-`;
+        const prefix = `karlik-${index}-`;
         this.balancerTargets.set(member.id, { inbound: prefix + 'in', selected: null,
           outbounds: new Map(member.xray.outbounds.map(o => [prefix + o.tag, o])) });
       }
@@ -142,7 +142,7 @@ class XrayCore extends EventEmitter {
   /** Access events identify the actual outbound of a connection. The balancer
    * info API only reports candidates and must not be presented as live usage. */
   observeSelection(line) {
-    const match = /\baccepted\b.*\[(lumen-\d+-in) -> (lumen-\d+-[^\]]+)\]/.exec(line);
+    const match = /\baccepted\b.*\[(karlik-\d+-in) -> (karlik-\d+-[^\]]+)\]/.exec(line);
     if (!match) return;
     for (const [id, target] of this.balancerTargets) {
       if (target.inbound === match[1] && target.outbounds.has(match[2]) && target.selected !== match[2]) {

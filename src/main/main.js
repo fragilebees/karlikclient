@@ -642,7 +642,7 @@ function createWindow(show = true) {
     frame: false,
     backgroundColor: '#0f1115',
     icon: icon('icon.png'),
-    title: 'Lumen VPN',
+    title: 'karlik client',
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
       contextIsolation: true,
@@ -701,7 +701,7 @@ app.on('before-quit', (e) => {
 });
 
 app.whenReady().then(async () => {
-  app.setAppUserModelId('local.lumenvpn');
+  app.setAppUserModelId('local.karlikclient');
   netUtils.setFetch((url, opts) => electronNet.fetch(url, opts));
   lang.setLang(store.get().settings.language, app.getLocale());
   [admin, coreVersion, xrayVersion] = await Promise.all([system.isAdmin(), readCoreVersion(), readCoreVersion(XRAY_BIN, /Xray (\S+)/)]);

@@ -120,7 +120,7 @@ test('different observatory settings remain separate', () => {
   assert.deepEqual(configs.map(c => c.burstObservatory.pingConfig.interval), ['30s', '1m']);
 });
 
-test('sing-box requires a ready Xray bridge, preserves Lumen routes and prevents TUN loops', () => {
+test('sing-box requires a ready Xray bridge, preserves karlik client routes and prevents TUN loops', () => {
   const servers = parseSubscription(JSON.stringify(profile())).servers.map(s => ({ ...s, group: 'g' }));
   const state = { servers, selected: { kind: 'auto', group: 'g' }, settings: { mode: 'tun' }, routing: { preset: 'direct', proxyDomains: 'example.com' } };
   assert.equal(selectedServers(state).length, 4);

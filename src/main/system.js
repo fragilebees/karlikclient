@@ -23,7 +23,7 @@ Set-ItemProperty -Path $k -Name ProxyServer -Value '${server}'
 Set-ItemProperty -Path $k -Name ProxyOverride -Value 'localhost;127.*;10.*;${Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*`).join(';')};192.168.*;<local>'`
     : 'Set-ItemProperty -Path $k -Name ProxyEnable -Value 0 -Type DWord'}
 $sig = '[DllImport("wininet.dll", SetLastError=true)] public static extern bool InternetSetOption(System.IntPtr h, int o, System.IntPtr b, int l);'
-$t = Add-Type -MemberDefinition $sig -Name WinInet -Namespace Lumen -PassThru
+$t = Add-Type -MemberDefinition $sig -Name WinInet -Namespace KarlikClient -PassThru
 [void]$t::InternetSetOption([System.IntPtr]::Zero, 39, [System.IntPtr]::Zero, 0)
 [void]$t::InternetSetOption([System.IntPtr]::Zero, 37, [System.IntPtr]::Zero, 0)
 `;

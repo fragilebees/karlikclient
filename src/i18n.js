@@ -90,7 +90,7 @@
     'routing.saved': 'Правила сохранены',
 
     // settings
-    'settings.title': 'Настройки', 'settings.appVersion': 'Lumen VPN {v}', 'settings.core': 'sing-box {v}', 'settings.coreMissing': 'ядро не найдено',
+    'settings.title': 'Настройки', 'settings.appVersion': 'karlik client {v}', 'settings.core': 'sing-box {v}', 'settings.coreMissing': 'ядро не найдено',
     'settings.admin': 'запущено с правами администратора',
     'settings.general': 'Общие', 'settings.language': 'Язык', 'settings.languageHint': 'Язык интерфейса',
     'lang.auto': 'Как в системе', 'lang.ru': 'Русский', 'lang.en': 'English',
@@ -140,7 +140,7 @@
     // tray
     'tray.on': 'Подключено: {name}', 'tray.off': 'Отключено', 'tray.connect': 'Подключить', 'tray.disconnect': 'Отключить',
     'tray.open': 'Открыть окно', 'tray.quit': 'Выход',
-    'tray.tipOn': 'Lumen VPN — подключено', 'tray.tipOff': 'Lumen VPN — отключено',
+    'tray.tipOn': 'karlik client — подключено', 'tray.tipOff': 'karlik client — отключено',
 
     // errors from the main process
     'err.noServer': 'Не выбран рабочий сервер', 'err.badLink': 'Неверная vless:// ссылка', 'err.badPort': 'Неверный порт',
@@ -238,7 +238,7 @@
     'routing.lanNote': 'The local network (192.168.x.x, 10.x.x.x and other private addresses) always goes direct: your router, printers and network drives work without the VPN.',
     'routing.saved': 'Rules saved',
 
-    'settings.title': 'Settings', 'settings.appVersion': 'Lumen VPN {v}', 'settings.core': 'sing-box {v}', 'settings.coreMissing': 'core not found',
+    'settings.title': 'Settings', 'settings.appVersion': 'karlik client {v}', 'settings.core': 'sing-box {v}', 'settings.coreMissing': 'core not found',
     'settings.admin': 'running as administrator',
     'settings.general': 'General', 'settings.language': 'Language', 'settings.languageHint': 'Interface language',
     'lang.auto': 'System default', 'lang.ru': 'Русский', 'lang.en': 'English',
@@ -284,7 +284,7 @@
 
     'tray.on': 'Connected: {name}', 'tray.off': 'Disconnected', 'tray.connect': 'Connect', 'tray.disconnect': 'Disconnect',
     'tray.open': 'Open window', 'tray.quit': 'Quit',
-    'tray.tipOn': 'Lumen VPN — connected', 'tray.tipOff': 'Lumen VPN — disconnected',
+    'tray.tipOn': 'karlik client — connected', 'tray.tipOff': 'karlik client — disconnected',
 
     'err.noServer': 'No working server selected', 'err.badLink': 'Invalid vless:// link', 'err.badPort': 'Invalid port',
     'err.noCore': 'Core not found: {path}', 'err.rulesets': 'Could not download rule lists ({names}). Routing by them is disabled.',

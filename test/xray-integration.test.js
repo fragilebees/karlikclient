@@ -73,10 +73,10 @@ async function udpRequest(port, targetPort) {
 }
 
 test('local Xray bridges carry TCP and UDP for VLESS, XHTTP, Hysteria2 and a balancer', { skip: !available, timeout: 60000 }, async t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-core-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'karlik-core-test-'));
   const files = [];
   const write = (name, data) => { const f = path.join(dir, name); files.push(f); fs.writeFileSync(f, JSON.stringify(data)); return f; };
-  const echo = http.createServer((req, res) => { res.end('lumen-local-ok'); });
+  const echo = http.createServer((req, res) => { res.end('karlik-local-ok'); });
   const udp = dgram.createSocket('udp4');
   let realityTarget;
   const targetSockets = new Set();
@@ -157,7 +157,7 @@ test('local Xray bridges carry TCP and UDP for VLESS, XHTTP, Hysteria2 and a bal
         config.route.rules = [{ inbound: ['mixed-in'], outbound: 'proxy' }];
         await core.start(config);
         try {
-          assert.match(await request(mixedPort, echo.address().port), /lumen-local-ok/);
+          assert.match(await request(mixedPort, echo.address().port), /karlik-local-ok/);
           await udpRequest(mixedPort, udp.address().port);
           if (member.protocol === 'xray-group') {
             const selected = await bridge.selectedOutbounds(member.id);
@@ -195,7 +195,7 @@ test('local Xray bridges carry TCP and UDP for VLESS, XHTTP, Hysteria2 and a bal
 });
 
 test('Xray startup failure leaves no processes or credential files', { skip: !available, timeout: 20000 }, async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-failed-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'karlik-failed-test-'));
   const bridge = new XrayCore({ binary: xrayBinary, workDir: dir });
   const server = parseSubscription(JSON.stringify(profile())).servers[1];
   server.xray.outbounds[0].streamSettings.network = 'invalid-test-transport';

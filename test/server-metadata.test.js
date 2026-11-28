@@ -56,11 +56,11 @@ test('Xray tracks actual accepted connections; probe logs and rejected connectio
   const core = new XrayCore({ binary: 'unused', workDir: 'unused' });
   const out = profile().outbounds[0];
   core.ready = true;
-  core.balancerTargets.set('g', { inbound: 'lumen-3-in', selected: null, outbounds: new Map([['lumen-3-proxy-paid-tcp', out]]) });
-  core.observeSelection('probe via lumen-3-proxy-paid-tcp');
-  core.observeSelection('from tcp:127.0.0.1 rejected [lumen-3-in -> lumen-3-proxy-paid-tcp]');
+  core.balancerTargets.set('g', { inbound: 'karlik-3-in', selected: null, outbounds: new Map([['karlik-3-proxy-paid-tcp', out]]) });
+  core.observeSelection('probe via karlik-3-proxy-paid-tcp');
+  core.observeSelection('from tcp:127.0.0.1 rejected [karlik-3-in -> karlik-3-proxy-paid-tcp]');
   assert.deepEqual(await core.selectedOutbounds('g'), []);
-  core.observeSelection('from tcp:127.0.0.1 accepted tcp:example.com:443 [lumen-3-in -> lumen-3-proxy-paid-tcp]');
+  core.observeSelection('from tcp:127.0.0.1 accepted tcp:example.com:443 [karlik-3-in -> karlik-3-proxy-paid-tcp]');
   assert.deepEqual(await core.selectedOutbounds('g'), [out]);
   await core.stop();
   assert.deepEqual(await core.selectedOutbounds('g'), []);

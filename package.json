@@ -1,8 +1,8 @@
 {
-  "name": "vlessgui",
-  "productName": "Lumen VPN",
+  "name": "karlik-client",
+  "productName": "karlik client",
   "version": "0.1.0",
-  "description": "Простой VLESS-клиент для Windows на ядре sing-box",
+  "description": "VPN-клиент для Windows на ядрах sing-box и Xray",
   "main": "src/main/main.js",
   "private": true,
   "scripts": {
@@ -13,8 +13,8 @@
     "dist": "electron-builder --win portable nsis"
   },
   "build": {
-    "appId": "local.lumenvpn",
-    "productName": "Lumen VPN",
+    "appId": "local.karlikclient",
+    "productName": "karlik client",
     "files": [
       "src/**/*",
       "assets/**/*",

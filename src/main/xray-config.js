@@ -34,7 +34,7 @@ function buildXrayConfigs(servers, endpoints, logLevel = 'warn') {
       groups.set(groupKey, cfg);
     }
     const config = groups.get(groupKey);
-    const prefix = `lumen-${index}-`;
+    const prefix = `karlik-${index}-`;
     const endpoint = endpoints[server.id];
     if (!endpoint) throw new Error('err.xrayBridge');
     const inbound = `${prefix}in`;

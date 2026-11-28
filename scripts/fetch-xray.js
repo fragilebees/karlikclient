@@ -1,6 +1,6 @@
 'use strict';
 // Install the official Windows x64 Xray release; no geodata is needed because
-// Lumen, not the subscription's routing rules, decides which traffic is proxied.
+// karlik client, not the subscription's routing rules, decides which traffic is proxied.
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -17,7 +17,7 @@ async function main() {
   if (!response.ok) throw new Error(`Download: HTTP ${response.status}`);
   const bytes = Buffer.from(await response.arrayBuffer());
   if (`sha256:${crypto.createHash('sha256').update(bytes).digest('hex')}` !== asset.digest) throw new Error('Xray download checksum mismatch');
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-xray-'));
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'karlik-xray-'));
   const zip = path.join(temp, 'xray.zip');
   fs.writeFileSync(zip, bytes);
   try {
