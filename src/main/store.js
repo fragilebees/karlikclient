@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { annotateCountries } = require('./server-metadata');
+const { DEFAULT_REMOTE, DEFAULT_LOCAL, legacyRemote } = require('./dns-settings');
 
 const DEFAULT_STATE = {
   servers: [],
@@ -13,7 +14,8 @@ const DEFAULT_STATE = {
     language: 'auto', // 'auto' | 'ru' | 'en'
     mode: 'proxy', // 'proxy' (system proxy) | 'tun' (all traffic)
     mixedPort: 2080,
-    dnsServer: '1.1.1.1',
+    dnsRemote: DEFAULT_REMOTE,
+    dnsLocal: DEFAULT_LOCAL,
     ipv6: false,
     tunStack: 'mixed',
     logLevel: 'warn',
@@ -55,6 +57,10 @@ class Store {
         settings: { ...DEFAULT_STATE.settings, ...(raw.settings || {}) },
         routing: { ...structuredClone(DEFAULT_STATE.routing), ...(raw.routing || {}) },
       };
+      if (!raw.settings?.dnsRemote && raw.settings?.dnsServer) {
+        this.state.settings.dnsRemote = legacyRemote(raw.settings.dnsServer);
+      }
+      delete this.state.settings.dnsServer;
       // v0.1 had a separate "ru-direct" preset; it is now a switch inside "global".
       if (this.state.routing.preset === 'ru-direct') {
         this.state.routing.preset = 'global';

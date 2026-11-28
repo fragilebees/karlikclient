@@ -5,6 +5,7 @@ const net = require('net');
 const { toOutbound } = require('./vless');
 const { selectedServers } = require('./xray-config');
 const { SPEED_HOST } = require('./measurements');
+const { dnsTransport, legacyRemote, DEFAULT_LOCAL } = require('./dns-settings');
 
 // Rule sets come from KaringX/karing-ruleset (the lists Karing uses), branch
 // `sing`: geosite-<x> (domains of a service), geoip-<x> (IP ranges of a
@@ -23,6 +24,10 @@ function ruleSetUrl(name) {
   const i = name.indexOf('-');
   const kind = name.slice(0, i).toLowerCase();
   return `${RULE_SET_BASE}${RULE_SET_DIRS[kind]}${encodeURIComponent(name.slice(i + 1))}.srs`;
+}
+
+function ruleSetDirectory(kind) {
+  return RULE_SET_BASE + RULE_SET_DIRS[kind];
 }
 
 /**
@@ -205,8 +210,8 @@ function buildConfig(state, opts) {
 
   const dns = {
     servers: [
-      { type: 'https', tag: 'dns-remote', server: settings.dnsServer || '1.1.1.1', detour: 'proxy' },
-      { type: 'local', tag: 'dns-local' },
+      dnsTransport(settings.dnsRemote || legacyRemote(settings.dnsServer), false),
+      dnsTransport(settings.dnsLocal || DEFAULT_LOCAL, true),
     ],
     rules: dnsRules,
     final: dnsFinal,
@@ -257,4 +262,4 @@ function buildConfig(state, opts) {
   return config;
 }
 
-module.exports = { buildConfig, neededRuleSets, ruleSetUrl, isRuleSetName, activeSets, parseList };
+module.exports = { buildConfig, neededRuleSets, ruleSetUrl, ruleSetDirectory, isRuleSetName, activeSets, parseList };

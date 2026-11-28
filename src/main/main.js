@@ -10,6 +10,7 @@ const fs = require('fs');
 const jsQR = require('jsqr');
 
 const { Store } = require('./store');
+const { normalizeDns } = require('./dns-settings');
 const { Core } = require('./core');
 const { XrayCore } = require('./xray-core');
 const { AwgCore } = require('./awg-core');
@@ -32,6 +33,7 @@ if (!app.requestSingleInstanceLock()) {
 const ROOT = app.getAppPath();
 const ASSETS = path.join(ROOT, 'assets');
 const DATA = app.getPath('userData');
+const RULE_DIR = path.join(DATA, 'rule-sets');
 const CORE_BIN = app.isPackaged
   ? path.join(process.resourcesPath, 'core', 'sing-box.exe')
   : path.join(ROOT, 'core', 'sing-box.exe');
@@ -72,6 +74,7 @@ function publicState() {
     selected: s.selected,
     settings: s.settings,
     routing: s.routing,
+    ruleSources: netUtils.ruleSources(neededRuleSets(s.routing), RULE_DIR),
     checks: s.checks,
     isAdmin: admin,
     version: app.getVersion(),
@@ -204,7 +207,8 @@ async function startConnection(generation) {
     checkCanceled();
     const warnings = [];
     const wanted = neededRuleSets(s.routing);
-    const { paths, missing } = await netUtils.ensureRuleSets(wanted, path.join(DATA, 'rule-sets'));
+    const { paths, missing } = await netUtils.ensureRuleSets(wanted, RULE_DIR);
+    if (wanted.length) pushState();
     checkCanceled();
     if (missing.length) warnings.push(t('err.rulesets', { names: missing.join(', ') }));
 
@@ -627,6 +631,11 @@ const handlers = {
 
   async setSettings(patch) {
     const before = store.get().settings;
+    for (const key of ['dnsRemote', 'dnsLocal']) {
+      if (!(key in patch)) continue;
+      try { patch[key] = normalizeDns(patch[key], key === 'dnsLocal'); }
+      catch (e) { return { ok: false, error: e.message }; }
+    }
     const modeChanged = patch.mode !== undefined && patch.mode !== before.mode;
     store.update((s) => { s.settings = { ...s.settings, ...patch }; });
     if (patch.launchAtLogin !== undefined) applyLoginItem();
@@ -635,7 +644,7 @@ const handlers = {
       setStatus({ serverName: selectionName() });
     }
     pushState();
-    const coreKeys = ['mode', 'mixedPort', 'dnsServer', 'ipv6', 'tunStack', 'logLevel'];
+    const coreKeys = ['mode', 'mixedPort', 'dnsRemote', 'dnsLocal', 'ipv6', 'tunStack', 'logLevel'];
     if (Object.keys(patch).some((k) => coreKeys.includes(k))) {
       if (modeChanged && patch.mode === 'tun' && !admin) {
         if (status.phase === 'on') await disconnect();
@@ -666,6 +675,14 @@ const handlers = {
     quitting = true;
     app.quit();
     return { ok: true };
+  },
+
+  async refreshRuleSource(kind) {
+    if (!['geoip', 'geosite', 'acl'].includes(kind)) return { ok: false };
+    const names = neededRuleSets(store.get().routing).filter(n => n.startsWith(kind + '-'));
+    const { failed } = await netUtils.ensureRuleSets(names, RULE_DIR, true);
+    pushState();
+    return { ok: !failed.length, failed, updated: names.length - failed.length };
   },
 
   async ruleCatalog() {

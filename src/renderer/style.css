@@ -177,6 +177,11 @@ textarea { resize: vertical; min-height: 92px; font-family: "Cascadia Mono", Con
 .stat .t { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
 .side-block + .side-block { margin-top: 18px; }
 .measure-actions { display: grid; gap: 6px; }
+.rule-sources { margin-top: 16px; }
+.source-row { padding: 10px 0; border-top: 1px solid var(--line); }
+.source-url { overflow-wrap: anywhere; user-select: text; }
+.source-row details { margin-top: 5px; font-size: 12px; }
+.source-row summary { cursor: pointer; }
 .measure-actions .btn { justify-content: center; }
 .side-block .lbl { color: var(--muted); font-size: 12px; margin-bottom: 8px; text-transform: uppercase; letter-spacing: .6px; }
 .side-block .seg { display: flex; }

@@ -15,6 +15,7 @@ const collapsedCountries = new Set();
 let clearingConfigurations = false;
 const pinging = new Set();
 let measuringSpeed = false;
+const refreshingSources = new Set();
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -608,6 +609,24 @@ function renderServers() {
   ${html || `<div class="muted">${t('servers.nothingFound')}</div>`}`;
 }
 
+function renderRuleSources() {
+  const labels = { geoip: 'GeoIP', geosite: 'GeoSite', acl: 'ACL4SSR' };
+  const date = ts => ts ? new Date(ts).toLocaleString(lang(), { dateStyle: 'short', timeStyle: 'short' }) : t('sources.noDate');
+  return `<section class="card rule-sources"><h2>${t('sources.title')}</h2>
+    <p class="muted small">${t('sources.hint')}</p>
+    ${(S.ruleSources || []).map(({ kind, directory, files }) => {
+      const busy = refreshingSources.has(kind);
+      const latest = files.reduce((max, f) => Math.max(max, f.updatedAt), 0);
+      const caption = !files.length ? t('sources.empty') : t('sources.updatedAt', { date: date(latest) });
+      return `<div class="source-row"><div class="row"><div class="grow">
+        <b>${labels[kind]}</b><div class="muted small source-url">${esc(directory)}</div>
+        <small>${esc(caption)}</small></div>
+        <button class="btn" data-source="${kind}" ${busy || !files.length ? 'disabled' : ''}>${ICON.refresh}${t(busy ? 'sources.loading' : 'servers.update')}</button></div>
+        ${files.length ? `<details><summary>${t('sources.files', { n: files.length })}</summary>${files.map(f =>
+          `<div class="source-url">${esc(f.url)}<small> · ${esc(date(f.updatedAt))}</small></div>`).join('')}</details>` : ''}</div>`;
+    }).join('')}</section>`;
+}
+
 function renderRouting() {
   const r = S.routing;
   const listOnly = r.preset === 'direct';
@@ -646,7 +665,58 @@ function renderRouting() {
     ${toggleRow('blockAds', t('routing.ads'), t('routing.adsHint'))}
     <div class="setting lan-note"><div class="label"><small>${t('routing.lanNote')}</small></div></div>
   </div>
-  <div class="lists">${lists.join('')}</div>`;
+  <div class="lists">${lists.join('')}</div>${renderRuleSources()}`;
+}
+
+function editDns(key) {
+  const local = key === 'dnsLocal';
+  const current = S.settings[key];
+  const root = $('#modal');
+  root.innerHTML = `<form class="modal" role="dialog" aria-labelledby="dns-title">
+    <h2 id="dns-title">${t(key)}</h2><p>${t(key + '.hint')}</p>
+    <div class="field"><label for="dns-type">${t('dns.type')}</label><select class="input" id="dns-type">
+      ${local ? `<option value="system">${t('dns.system')}</option>` : ''}
+      <option value="https">DoH (HTTPS)</option><option value="udp">DNS (UDP)</option>
+    </select></div>
+    <div class="field"><label for="dns-url">URL</label><input class="input" id="dns-url" type="url" placeholder="https://dns.google/dns-query"></div>
+    <div class="field"><label for="dns-ip">IP</label><input class="input" id="dns-ip" placeholder="8.8.8.8"></div>
+    <p role="alert" id="dns-error" hidden></p>
+    <div class="buttons"><button type="button" class="btn ghost" id="dns-cancel">${t('dlg.cancel')}</button>
+      <button class="btn primary" type="submit">${t('dlg.save')}</button></div></form>`;
+  const form = root.querySelector('form');
+  const type = $('#dns-type'), url = $('#dns-url'), ip = $('#dns-ip'), error = $('#dns-error');
+  type.value = current.type;
+  url.value = current.url || (current.type === 'system' ? 'https://dns.google/dns-query' : '');
+  ip.value = current.ip || (local ? '8.8.8.8' : '1.1.1.1');
+  function update() {
+    url.disabled = url.parentElement.hidden = type.value !== 'https';
+    ip.disabled = ip.parentElement.hidden = type.value === 'system';
+    error.hidden = true;
+  }
+  function close() {
+    root.classList.add('hidden'); root.replaceChildren(); root.onclick = null;
+    document.removeEventListener('keydown', onKey);
+  }
+  const onKey = event => { if (event.key === 'Escape') close(); };
+  type.onchange = update;
+  $('#dns-cancel').onclick = close;
+  root.onclick = event => { if (event.target === root) close(); };
+  document.addEventListener('keydown', onKey);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const save = form.querySelector('[type=submit]');
+    if (save.disabled) return;
+    save.disabled = true;
+    const result = await call('setSettings', { [key]: { type: type.value, url: url.value, ip: ip.value } });
+    if (!form.isConnected) return;
+    if (result.ok) return close();
+    save.disabled = false;
+    error.textContent = tm(result.error) || t('dns.failed');
+    error.hidden = false;
+  };
+  update();
+  root.classList.remove('hidden');
+  type.focus();
 }
 
 function renderSettings() {
@@ -672,7 +742,12 @@ function renderSettings() {
   </section>
   <section class="card">
     <h2 style="margin-bottom:8px">${t('settings.connection')}</h2>
-    ${select('dnsServer', t('settings.dns'), t('settings.dnsHint'), [['1.1.1.1', 'Cloudflare 1.1.1.1'], ['8.8.8.8', 'Google 8.8.8.8'], ['9.9.9.9', 'Quad9 9.9.9.9']])}
+    ${['dnsRemote', 'dnsLocal'].map(key => {
+      const profile = s[key];
+      const summary = profile.type === 'system' ? t('dns.system') : `${profile.type === 'udp' ? 'UDP' : 'DoH'} · ${profile.ip}`;
+      return `<div class="setting"><div class="label"><b>${t(key)}</b><small>${esc(summary)}</small></div>
+        <button class="btn" data-dns="${key}">${t('dns.edit')}</button></div>`;
+    }).join('')}
     ${toggleRow('ipv6', 'IPv6', t('settings.ipv6Hint'))}
     <div class="setting"><div class="label"><b>${t('settings.port')}</b><small>${t('settings.portHint')}</small></div>
       <div class="ctrl"><input class="input" type="number" min="1024" max="65535" data-set="mixedPort" value="${esc(s.mixedPort)}" style="width:110px"></div></div>
@@ -740,6 +815,16 @@ document.addEventListener('click', async (e) => {
   if (!el) return;
   const d = el.dataset;
 
+  if (d.dns) return editDns(d.dns);
+  if (d.source && !refreshingSources.has(d.source)) {
+    refreshingSources.add(d.source); render();
+    try {
+      const result = await call('refreshRuleSource', d.source);
+      if (result.ok) toast(t('sources.done', { n: result.updated }), 'ok');
+      else if (result.failed?.length) toast(t('sources.failed', { names: result.failed.join(', ') }), 'err');
+    } finally { refreshingSources.delete(d.source); render(); }
+    return;
+  }
   if (d.countryFilter) { countryFilter = d.countryFilter; render(); return; }
 
   if (d.win) return call(d.win);

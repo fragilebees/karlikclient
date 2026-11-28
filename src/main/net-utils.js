@@ -5,10 +5,39 @@ const { t } = require('./lang');
 const fs = require('fs');
 const path = require('path');
 const net = require('net');
-const { ruleSetUrl, isRuleSetName } = require('./config');
+const { ruleSetUrl, ruleSetDirectory, isRuleSetName } = require('./config');
 const { parseSubscription } = require('./subscription');
 
 const RULESET_MAX_AGE = 7 * 24 * 3600 * 1000;
+const ruleDownloads = new Map();
+
+function ruleSources(names, dir) {
+  return ['geoip', 'geosite', 'acl'].map(kind => {
+    const files = names.filter(n => isRuleSetName(n) && n.startsWith(kind + '-')).map(name => {
+      let updatedAt = 0;
+      try { updatedAt = fs.statSync(path.join(dir, name + '.srs')).mtimeMs; } catch { /* not available locally */ }
+      return { name, url: ruleSetUrl(name), updatedAt };
+    });
+    return { kind, directory: ruleSetDirectory(kind), files };
+  });
+}
+
+function downloadRule(name, file) {
+  if (ruleDownloads.has(file)) return ruleDownloads.get(file);
+  const task = (async () => {
+    const res = await fetchImpl(ruleSetUrl(name), { signal: AbortSignal.timeout(30000), cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length <= 4 || buf.toString('ascii', 0, 3) !== 'SRS') throw new Error('Invalid SRS file');
+    const temp = file + '.tmp';
+    try {
+      fs.writeFileSync(temp, buf);
+      fs.renameSync(temp, file);
+    } finally { fs.rmSync(temp, { force: true }); }
+  })().finally(() => ruleDownloads.delete(file));
+  ruleDownloads.set(file, task);
+  return task;
+}
 
 // In the app this is Electron's net.fetch, which follows the system proxy, so
 // downloads go through the VPN once it is connected.
@@ -29,27 +58,22 @@ async function fetchWithTimeout(url, opts = {}, ms = 20000) {
  * Make sure the given rule-set files exist locally. Uses a cached copy when the
  * download fails. Returns { paths: {name: file}, missing: [name] }.
  */
-async function ensureRuleSets(names, dir) {
+async function ensureRuleSets(names, dir, force = false) {
   fs.mkdirSync(dir, { recursive: true });
   const paths = {};
   const missing = [];
-  names = names.filter(isRuleSetName);
-  await Promise.all(names.map(async (name) => {
+  const failed = [];
+  await pool([...new Set(names.filter(isRuleSetName))], 6, async (name) => {
     const file = path.join(dir, `${name}.srs`);
     let fresh = false;
     try { fresh = Date.now() - fs.statSync(file).mtimeMs < RULESET_MAX_AGE; } catch { /* none */ }
-    if (!fresh) {
-      try {
-        const res = await fetchWithTimeout(ruleSetUrl(name), {}, 30000);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const buf = Buffer.from(await res.arrayBuffer());
-        fs.writeFileSync(`${file}.tmp`, buf);
-        fs.renameSync(`${file}.tmp`, file);
-      } catch { /* fall back to cache */ }
+    if (force || !fresh) {
+      try { await downloadRule(name, file); }
+      catch { failed.push(name); }
     }
     if (fs.existsSync(file)) paths[name] = file; else missing.push(name);
-  }));
-  return { paths, missing };
+  });
+  return { paths, missing, failed };
 }
 
 const CATALOG_MAX_AGE = 24 * 3600 * 1000;
@@ -168,4 +192,4 @@ async function pool(items, limit, fn) {
   await Promise.all(workers);
 }
 
-module.exports = { normalizeCheckUrl, checkErrorCode, fetchRuleCatalog, ensureRuleSets, fetchSubscription, tcpPing, pool, fetchWithTimeout, setFetch };
+module.exports = { normalizeCheckUrl, checkErrorCode, fetchRuleCatalog, ruleSources, ensureRuleSets, fetchSubscription, tcpPing, pool, fetchWithTimeout, setFetch };
